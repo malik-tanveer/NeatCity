@@ -1,0 +1,81 @@
+Docx mein sirf images thi, is liye maine unki likhi hui poori text nikaal di hai. Har page ke neeche "CodeStorm, Hack Day Karachi" likha hai (EIT aur Major League Hacking ke logo ke sath).
+
+## Task 1 of 6: Water and rain
+**Paani Alert**
+Build an app to report water problems and track the fix.
+
+Water problems go unreported, and streets flood before anyone is warned.
+
+**Must have**
+1. Report a leak or flooded street with a photo and location
+2. See every report on a map: new, in progress or fixed
+3. Request a water tanker and see your place in the queue
+
+**Bonus:** Let Gemini read the photo and rate how urgent it is.
+
+## Task 2 of 6: Moving the city
+**Safar Saathi**
+Build a travel helper for Karachi's daily commuters.
+
+Passengers often can't tell which ride to take, how long it takes or what it costs.
+
+**Must have**
+1. Search a route between two areas of Karachi
+2. Compare the options by time and fare
+3. Let passengers report delays and crowded buses
+
+**Bonus:** Let people ask Gemini for a route in Urdu or Roman Urdu.
+
+## Task 3 of 6: Safer streets
+**Mehfooz**
+Build a safety app that gets help moving in one tap.
+
+In an emergency, people lose time finding the right number and explaining where they are.
+
+**Must have**
+1. Send an SOS with your location to contacts you trust
+2. Find and call the nearest hospital or police station
+3. Mark unsafe spots, such as open manholes and broken lights
+
+**Bonus:** Let Gemini turn a voice note into a clear help message.
+
+## Task 4 of 6: Clean and cool
+**Saaf Karachi**
+Build an app that keeps neighborhoods clean and cool.
+
+Garbage piles up in our streets, and extreme heat puts families at risk.
+
+**Must have**
+1. Report a garbage pile with a photo and location
+2. Let volunteers claim a clean-up and mark it done
+3. Show a heat warning with nearby water and shade points
+
+**Bonus:** Let Gemini spot what can be recycled from a photo.
+
+## Task 5 of 6: Power at home
+**Bijli Buddy**
+Build a home energy helper that saves time and money.
+
+Families can't plan around load-shedding, and high bills are hard to understand.
+
+**Must have**
+1. Show the load-shedding schedule by area, with reminders
+2. Estimate the monthly bill from the appliances at home
+3. List the changes that would save the most money
+
+**Bonus:** Let Gemini read a photo of a bill and explain it simply.
+
+## Task 6 of 6: Food and welfare
+**Khidmat**
+Build a link between donors, volunteers and families.
+
+Good food is thrown away while families close by go without a proper meal.
+
+**Must have**
+1. Let donors post extra food with a pickup time
+2. Let volunteers claim a pickup and track the delivery
+3. Let families ask for food or medical help in private
+
+**Bonus:** Let Gemini match each donation to the closest request.
+
+Agar chaho to main ye text `.md` ya Word file mein bhi bana dun, taake aap ise `PLAN.md` ke sath agent ko de sako.
