@@ -14,6 +14,7 @@ class ApiModel(BaseModel):
 
 class UserProfile(ApiModel):
     uid: str
+    public_code: str | None = None
     name: str
     email: EmailStr
     phone: str = ''
@@ -32,7 +33,8 @@ class CitizenRegistration(ApiModel):
     email: EmailStr
     phone: str = Field(min_length=7, max_length=24)
     city: str = Field(min_length=2, max_length=80)
-    district: District
+    # Citizens may select a supported Karachi district or supply a district under Other.
+    district: str = Field(min_length=2, max_length=100)
     area: str = Field(min_length=2, max_length=100)
     address: str = Field(min_length=5, max_length=240)
     photo_path: str | None = None
@@ -42,7 +44,7 @@ class ProfileUpdate(ApiModel):
     name: str | None = Field(default=None, min_length=2, max_length=100)
     phone: str | None = Field(default=None, max_length=24)
     city: str | None = Field(default=None, min_length=2, max_length=80)
-    district: District | None = None
+    district: str | None = Field(default=None, min_length=2, max_length=100)
     area: str | None = Field(default=None, max_length=100)
     address: str | None = Field(default=None, max_length=240)
     photo_path: str | None = Field(default=None, max_length=100)
@@ -70,7 +72,7 @@ class ComplaintCreate(ApiModel):
     title: str = Field(min_length=5, max_length=160)
     description: str = Field(min_length=10, max_length=3000)
     category: str = Field(min_length=2, max_length=60)
-    district: District
+    district: str = Field(min_length=2, max_length=100)
     area: str = Field(min_length=2, max_length=140)
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
@@ -107,6 +109,16 @@ class TaskStatusUpdate(ApiModel):
 class VerificationDecision(ApiModel):
     decision: Literal['verified', 'rework_required']
     note: str = Field(min_length=3, max_length=1500)
+
+
+class AssistantTurn(ApiModel):
+    role: Literal['user', 'assistant']
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class AssistantChatRequest(ApiModel):
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[AssistantTurn] = Field(default_factory=list, max_length=12)
 
 
 class ContactMessage(ApiModel):
@@ -161,7 +173,7 @@ class UserRoleUpdate(ApiModel):
 
 
 class ContactStatusUpdate(ApiModel):
-    status: Literal['new', 'reviewed', 'resolved']
+    status: Literal['new', 'under_review', 'responded', 'closed', 'reviewed', 'resolved']
 
 
 class SystemSettingsUpdate(ApiModel):

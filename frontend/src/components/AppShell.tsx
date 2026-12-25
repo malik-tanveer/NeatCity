@@ -2,9 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   BarChart3,
+  Bot,
   Bell,
   CheckSquare,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   ClipboardList,
   ExternalLink,
   FilePlus2,
@@ -21,10 +24,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiService, type ApiUser } from '../lib/api';
 import { KARACHI_DISTRICTS, ROLE_TO_DISPLAY, ROLE_TO_SLUG, type ApiRole } from '../lib/domain';
 import { Avatar, BrandLogo } from './ui';
+import { ThemeToggle } from './ThemeToggle';
+import { NotificationPanel } from './NotificationPanel';
+import { UserProfileMenu } from './UserProfileMenu';
 
 interface NavEntry {
   to: string;
@@ -33,14 +39,15 @@ interface NavEntry {
   badge?: number;
 }
 
-function buildNav(role: ApiRole, unread: number): { section: string; items: NavEntry[] }[] {
+function buildNav(role: ApiRole, unread: number, publicCode?: string): { section: string; items: NavEntry[] }[] {
   const base = `/app/${ROLE_TO_SLUG[role]}`;
+  const dashboardTo = publicCode ? `/app/u/${publicCode}` : `${base}/dashboard`;
   if (role === 'admin') {
     return [
       {
         section: 'Overview',
         items: [
-          { to: `${base}/dashboard`, label: 'City Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+          { to: dashboardTo, label: 'City Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
           { to: `${base}/map`, label: 'Operations Map', icon: <MapPin className="h-4 w-4" /> },
           { to: `${base}/analytics`, label: 'Analytics', icon: <BarChart3 className="h-4 w-4" /> },
         ],
@@ -77,7 +84,7 @@ function buildNav(role: ApiRole, unread: number): { section: string; items: NavE
       {
         section: 'District Control',
         items: [
-          { to: `${base}/dashboard`, label: 'District Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+          { to: dashboardTo, label: 'District Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
           { to: `${base}/complaints`, label: 'District Complaints', icon: <ClipboardList className="h-4 w-4" /> },
           { to: `${base}/tasks`, label: 'District Tasks', icon: <CheckSquare className="h-4 w-4" /> },
           { to: `${base}/map`, label: 'District Map', icon: <MapPin className="h-4 w-4" /> },
@@ -106,7 +113,7 @@ function buildNav(role: ApiRole, unread: number): { section: string; items: NavE
       {
         section: 'Field Operations',
         items: [
-          { to: `${base}/dashboard`, label: 'My Workspace', icon: <LayoutDashboard className="h-4 w-4" /> },
+          { to: dashboardTo, label: 'My Workspace', icon: <LayoutDashboard className="h-4 w-4" /> },
           { to: `${base}/tasks`, label: 'Assigned Tasks', icon: <CheckSquare className="h-4 w-4" /> },
           { to: `${base}/detection`, label: 'AI Waste Scanner', icon: <ScanSearch className="h-4 w-4" /> },
         ],
@@ -124,9 +131,10 @@ function buildNav(role: ApiRole, unread: number): { section: string; items: NavE
     {
       section: 'My Neighborhood',
       items: [
-        { to: `${base}/dashboard`, label: 'My Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+        { to: dashboardTo, label: 'My Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
         { to: `${base}/complaints/new`, label: 'Report Waste Issue', icon: <FilePlus2 className="h-4 w-4" /> },
         { to: `${base}/complaints`, label: 'My Complaints', icon: <ClipboardList className="h-4 w-4" /> },
+        { to: `${base}/assistant`, label: 'Personal Assistant', icon: <Bot className="h-4 w-4" /> },
         { to: `${base}/map`, label: 'Public Karachi Map', icon: <MapPin className="h-4 w-4" /> },
         { to: `${base}/detection`, label: 'AI Recycling Check', icon: <ScanSearch className="h-4 w-4" /> },
       ],
@@ -155,6 +163,11 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem('neatcity-sidebar-collapsed') === 'true'; } catch { return false; }
+  });
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const queryClient = useQueryClient();
   const location = useLocation();
   const base = `/app/${ROLE_TO_SLUG[user.role]}`;
 
@@ -164,11 +177,17 @@ export function AppShell({
     staleTime: 30_000,
   });
   const unread = (notifQuery.data || []).filter((n) => !n.read).length;
-  const groups = buildNav(user.role, unread);
+  const groups = buildNav(user.role, unread, user.public_code);
+  const toggleSidebar = () => setCollapsed((value) => {
+    const next = !value;
+    try { localStorage.setItem('neatcity-sidebar-collapsed', String(next)); } catch { /* Keep the current session preference. */ }
+    return next;
+  });
 
   const pageLabel = (() => {
     const p = location.pathname;
     if (p.includes('/complaints/new')) return 'Report Issue';
+    if (p.includes('/assistant')) return 'Personal Assistant';
     if (p.includes('/complaints/')) return 'Complaint Detail';
     if (p.includes('/complaints')) return user.role === 'citizen' ? 'My Complaints' : 'Complaints';
     if (p.includes('/tasks')) return user.role === 'staff' ? 'Assigned Tasks' : 'Cleaning Tasks';
@@ -204,14 +223,17 @@ export function AppShell({
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-navy-900 text-slate-200 transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex ${collapsed ? 'w-20' : 'w-64'} flex-col bg-navy-900 text-slate-200 transition-all duration-200 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-navy-800 px-5">
-          <Link to={`${base}/dashboard`} onClick={() => setSidebarOpen(false)}>
-            <BrandLogo dark subtitle={`${ROLE_TO_DISPLAY[user.role]} Portal`} />
+        <div className={`flex h-16 items-center border-b border-navy-800 ${collapsed ? 'justify-center px-2' : 'justify-between px-5'}`}>
+          <Link to={user.public_code ? `/app/u/${user.public_code}` : `${base}/dashboard`} onClick={() => setSidebarOpen(false)}>
+            {collapsed ? <img src="/logo.webp" alt="NeatCity" className="h-9 w-9 rounded-xl" /> : <BrandLogo dark subtitle={`${ROLE_TO_DISPLAY[user.role]} Portal`} />}
           </Link>
+          <button type="button" className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-navy-800 hover:text-white lg:block" onClick={toggleSidebar} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+          </button>
           <button
             type="button"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-navy-800 hover:text-white lg:hidden"
@@ -222,7 +244,7 @@ export function AppShell({
           </button>
         </div>
 
-        <div className="px-4 py-3">
+        <div className={`px-3 py-3 ${collapsed ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between rounded-xl bg-navy-800/80 px-3 py-2 text-xs ring-1 ring-navy-700/80">
             <span className="truncate font-semibold text-white">
               {user.role === 'admin' ? 'All 7 Districts' : user.district || 'Karachi'}
@@ -236,7 +258,7 @@ export function AppShell({
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
           {groups.map((group) => (
             <div key={group.section} className="mt-4 first:mt-1">
-              <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+              <div className={`mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 ${collapsed ? 'sr-only' : ''}`}>
                 {group.section}
               </div>
               <div className="space-y-0.5">
@@ -246,16 +268,16 @@ export function AppShell({
                     to={item.to}
                     onClick={() => setSidebarOpen(false)}
                     className={({ isActive }) =>
-                      `flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                      `flex items-center ${collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'} rounded-xl py-2 text-sm font-medium transition ${
                         isActive
                           ? 'bg-emerald-600/20 text-emerald-300 ring-1 ring-emerald-500/30'
                           : 'text-slate-300 hover:bg-navy-800 hover:text-white'
                       }`
                     }
                   >
-                    {item.icon}
-                    <span className="truncate">{item.label}</span>
-                    {Boolean(item.badge && item.badge > 0) && (
+                    <span title={collapsed ? item.label : undefined}>{item.icon}</span>
+                    <span className={`truncate ${collapsed ? 'sr-only' : ''}`}>{item.label}</span>
+                    {!collapsed && Boolean(item.badge && item.badge > 0) && (
                       <span className="ml-auto rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                         {item.badge}
                       </span>
@@ -270,14 +292,14 @@ export function AppShell({
         <div className="border-t border-navy-800 p-3">
           <Link
             to="/"
-            className="mb-2 flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-400 transition hover:bg-navy-800 hover:text-white"
+            className={`mb-2 flex items-center ${collapsed ? 'justify-center' : 'justify-between'} rounded-lg px-3 py-2 text-xs font-medium text-slate-400 transition hover:bg-navy-800 hover:text-white`}
           >
-            <span>Public Website</span>
+            {!collapsed && <span>Public Website</span>}
             <ExternalLink className="h-3.5 w-3.5" />
           </Link>
-          <div className="flex items-center gap-2.5 rounded-xl bg-navy-800/70 p-2.5">
+          <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2.5'} rounded-xl bg-navy-800/70 p-2.5`}>
             <Avatar name={user.name} size="sm" />
-            <div className="min-w-0 flex-1">
+            <div className={`min-w-0 flex-1 ${collapsed ? 'hidden' : ''}`}>
               <div className="truncate text-xs font-bold text-white">{user.name}</div>
               <div className="truncate text-[11px] text-slate-400">{user.email}</div>
             </div>
@@ -285,7 +307,7 @@ export function AppShell({
               type="button"
               onClick={onLogout}
               title="Sign out"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-navy-700 hover:text-rose-300"
+              className={`rounded-lg p-1.5 text-slate-400 transition hover:bg-navy-700 hover:text-rose-300 ${collapsed ? 'hidden' : ''}`}
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -294,7 +316,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content */}
-      <div className="flex min-h-screen flex-col lg:pl-64">
+      <div className={`flex min-h-screen flex-col ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -313,6 +335,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2.5">
+            <ThemeToggle />
             {user.role === 'admin' ? (
               <div className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:flex">
                 <MapPin className="h-3.5 w-3.5 text-emerald-600" />
@@ -337,22 +360,15 @@ export function AppShell({
               </span>
             )}
 
-            <Link
-              to={`${base}/notifications`}
-              className="relative rounded-xl border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-50 hover:text-navy-900"
-              aria-label="Notifications"
-            >
-              <Bell className="h-4 w-4" />
-              {unread > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                  {unread > 9 ? '9+' : unread}
-                </span>
-              )}
-            </Link>
+            <div className="relative">
+              <button type="button" onClick={() => setNotificationsOpen((value) => !value)} className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50 hover:text-navy-900" aria-label="Notifications" aria-expanded={notificationsOpen}>
+                <Bell className="h-4 w-4" />
+                {unread > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
+              </button>
+              {notificationsOpen && <NotificationPanel items={notifQuery.data || []} href={`${base}/notifications`} onClose={() => setNotificationsOpen(false)} onRead={(id) => { void apiService.markNotificationRead(id).then(() => queryClient.invalidateQueries({ queryKey: ['notifications', user.uid] })); }} />}
+            </div>
 
-            <Link to={`${base}/settings`} className="hidden sm:inline-flex">
-              <Avatar name={user.name} size="sm" />
-            </Link>
+            <UserProfileMenu user={user} href={`${base}/settings`} onLogout={onLogout} />
           </div>
         </header>
 

@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { analyzeWasteImage, getGeminiConfig } from './analyze.js';
+import { analyzeWasteImage, answerCitizenQuestion, getGeminiConfig, type ChatTurn } from './analyze.js';
 
 const host = process.env.IMAGE_DETECTION_HOST || '127.0.0.1';
 const port = Number(process.env.IMAGE_DETECTION_PORT || 8091);
@@ -38,7 +38,7 @@ const server = createServer(async (request, response) => {
     });
     return;
   }
-  if (request.method !== 'POST' || request.url !== '/analyze') {
+  if (request.method !== 'POST' || !['/analyze', '/chat'].includes(request.url || '')) {
     send(response, 404, { error: { message: 'Route not found.' } });
     return;
   }
@@ -53,6 +53,27 @@ const server = createServer(async (request, response) => {
     const { model, keyConfigured } = getGeminiConfig();
     if (!keyConfigured) {
       send(response, 503, { error: { message: 'GEMINI_API_KEY is not configured on the AI adapter service.' } });
+      return;
+    }
+    if (request.url === '/chat') {
+      const body = await readBody(request);
+      let payload: unknown;
+      try { payload = JSON.parse(body.toString('utf8')); } catch {
+        send(response, 400, { error: { message: 'Send a valid JSON chat request.' } });
+        return;
+      }
+      const chat = payload as { message?: unknown; history?: unknown; context?: unknown };
+      if (typeof chat.message !== 'string' || !chat.message.trim() || chat.message.length > 2000 || !Array.isArray(chat.history) || chat.history.length > 12 || !chat.context || typeof chat.context !== 'object') {
+        send(response, 422, { error: { message: 'Chat message or private account context is invalid.' } });
+        return;
+      }
+      const history = chat.history as ChatTurn[];
+      if (history.some((turn) => !turn || !['user', 'assistant'].includes(turn.role) || typeof turn.content !== 'string' || turn.content.length > 2000)) {
+        send(response, 422, { error: { message: 'Chat history is invalid.' } });
+        return;
+      }
+      const answer = await answerCitizenQuestion(chat.message, history, chat.context as Record<string, unknown>);
+      send(response, 200, { data: { answer, model_version: model } });
       return;
     }
     const body = await readBody(request);
@@ -94,14 +115,30 @@ const server = createServer(async (request, response) => {
       send(response, 503, { error: { message: 'GEMINI_API_KEY is not configured on the AI adapter service.' } });
       return;
     }
-    const status = (error as { status?: number } | null)?.status;
-    const upstream = name === 'ApiError' || typeof status === 'number' || name === 'TypeError';
-    console.error('Waste analysis request failed:', upstream ? `Gemini request failed (${status ?? name})` : name);
-    send(response, upstream ? 502 : 500, {
+    const providerStatus = (error as { status?: number } | null)?.status;
+    const causeCode = (error as { cause?: { code?: string } } | null)?.cause?.code;
+    const transportFailure = name === 'TypeError' || Boolean(causeCode);
+    const credentialFailure = providerStatus === 401 || providerStatus === 403;
+    const rateLimited = providerStatus === 429;
+    const upstreamFailure = name === 'ApiError' || typeof providerStatus === 'number';
+    console.error('Waste analysis request failed:', {
+      kind: transportFailure ? 'provider_transport' : upstreamFailure ? 'provider_response' : 'response_validation',
+      status: providerStatus,
+      networkCode: causeCode,
+      errorType: name,
+    });
+    const responseStatus = transportFailure || credentialFailure || rateLimited ? 503 : upstreamFailure ? 502 : 500;
+    send(response, responseStatus, {
       error: {
-        message: upstream
-          ? 'The configured Gemini model request failed. Verify GEMINI_API_KEY and model access, then try again.'
-          : 'The model returned a result that could not be validated. Please try again.'
+        message: transportFailure
+          ? 'The Gemini provider could not be reached from the AI service. Check network access and try again.'
+          : credentialFailure
+            ? 'Gemini rejected the configured key or project access. Verify GEMINI_API_KEY and Gemini API access.'
+            : rateLimited
+              ? 'Gemini rate limit reached. Wait briefly and try again.'
+              : upstreamFailure
+                ? 'Gemini rejected the analysis request. Check model availability and request configuration.'
+                : 'The model returned a result that could not be validated. Please try again.'
       }
     });
   }

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { validateImageUpload } from './domain';
 import type { ApiRole } from './domain';
 import { firebaseAuth, firebaseConfigured } from './firebase';
 
@@ -19,6 +20,7 @@ export { firebaseConfigured };
 
 export interface ApiUser {
   uid: string;
+  public_code?: string;
   name: string;
   email: string;
   phone: string;
@@ -186,6 +188,11 @@ export interface WasteAnalysis {
   disclaimer?: string;
 }
 
+export interface AssistantTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export interface AiStatusResponse {
   status: 'ready' | 'key_missing' | 'unreachable' | 'not_configured' | string;
   adapter_reachable: boolean;
@@ -201,7 +208,7 @@ export interface ContactMessageItem {
   subject: string;
   category: string;
   message: string;
-  status: 'new' | 'reviewed' | 'resolved';
+  status: 'new' | 'under_review' | 'responded' | 'closed' | 'reviewed' | 'resolved';
   created_at?: string;
 }
 
@@ -317,6 +324,8 @@ export const apiService = {
 
   // Files
   async uploadImage(file: File, purpose: 'complaint' | 'before' | 'after' | 'profile', district?: string, taskId?: string) {
+    const validationError = validateImageUpload(file);
+    if (validationError) throw new Error(validationError);
     const form = new FormData();
     form.append('file', file);
     return (
@@ -405,7 +414,7 @@ export const apiService = {
   async contactMessages() {
     return (await api.get<{ data: ContactMessageItem[] }>('/contact')).data.data;
   },
-  async updateContactStatus(id: string, status: 'new' | 'reviewed' | 'resolved') {
+    async updateContactStatus(id: string, status: ContactMessageItem['status']) {
     return (await api.patch(`/contact/${id}`, { status })).data.data;
   },
   async submitSupport(payload: { subject: string; category: 'account' | 'complaint' | 'task' | 'other'; message: string }) {
@@ -432,5 +441,8 @@ export const apiService = {
   },
   async analyzeComplaintImage(complaintId: string) {
     return (await api.post<{ data: WasteAnalysis }>(`/ai/complaints/${complaintId}/analyze`, {}, { timeout: 70000 })).data.data;
+  },
+  async askPersonalAssistant(message: string, history: AssistantTurn[]) {
+    return (await api.post<{ data: { answer: string } }>('/ai/chat', { message, history }, { timeout: 40000 })).data.data;
   },
 };

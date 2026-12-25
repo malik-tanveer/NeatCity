@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "test:errors": "node tests/error-handling.test.cjs",
     "preview": "vite preview"
   },
   "dependencies": {

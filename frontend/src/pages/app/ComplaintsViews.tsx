@@ -308,6 +308,7 @@ export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify:
             <div>
               <label className="nc-label">District *</label>
               <select className="nc-input" value={district} onChange={(e) => setDistrict(e.target.value)}>
+                {district && !KARACHI_DISTRICTS.includes(district as (typeof KARACHI_DISTRICTS)[number]) && <option value={district}>{district}</option>}
                 {KARACHI_DISTRICTS.map((d) => (
                   <option key={d} value={d}>{d}</option>
                 ))}

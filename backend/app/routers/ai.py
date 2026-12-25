@@ -9,6 +9,7 @@ from PIL import Image, UnidentifiedImageError
 from app.auth import CurrentUser, assert_district_access, audit
 from app.core.config import settings
 from app.core.firebase import bucket, db
+from app.schemas import AssistantChatRequest
 from app.services import get_or_404, utc_now
 
 router = APIRouter(prefix='/ai', tags=['AI waste detection and recycling'])
@@ -48,14 +49,52 @@ async def call_detection(content: bytes, content_type: str, filename: str) -> di
             detail = upstream.get('error', {}).get('message') if isinstance(upstream, dict) else None
         except ValueError:
             detail = None
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail or 'The configured image detection model rejected the request.') from exc
+        upstream_status = exc.response.status_code
+        log.warning('AI adapter returned HTTP %s during image analysis', upstream_status)
+        mapped_status = status.HTTP_503_SERVICE_UNAVAILABLE if upstream_status in {401, 403, 429, 503} else status.HTTP_502_BAD_GATEWAY
+        raise HTTPException(mapped_status, detail or 'The configured image detection service rejected the request.') from exc
     except (httpx.HTTPError, ValueError) as exc:
         log.warning('Image detection service request failed: %s', type(exc).__name__)
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, 'Image detection service is unavailable or returned an invalid response.') from exc
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Image detection service is unavailable. Start the adapter or check its configured URL.') from exc
     result = body.get('data') if isinstance(body, dict) else None
     if not isinstance(result, dict) or result.get('image_status') not in {'waste_detected', 'no_waste_detected'} or not isinstance(result.get('items'), list) or not isinstance(result.get('summary'), str):
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, 'Image detection service returned an invalid result.')
     return result
+
+
+async def call_chat_adapter(payload: AssistantChatRequest, context: dict[str, Any]) -> str:
+    if not settings.ai_model_base_url:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'The NeatCity assistant is not configured. Set AI_MODEL_BASE_URL and start the AI adapter.')
+    try:
+        headers = {'Authorization': f'Bearer {settings.ai_model_api_key}'} if settings.ai_model_api_key else None
+        async with httpx.AsyncClient(timeout=httpx.Timeout(35, connect=5)) as client:
+            response = await client.post(
+                f"{settings.ai_model_base_url.rstrip('/')}/chat",
+                json={'message': payload.message, 'history': [turn.model_dump() for turn in payload.history[-12:]], 'context': context},
+                headers=headers,
+            )
+            response.raise_for_status()
+            body = response.json()
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, 'The NeatCity assistant took too long to respond. Please try again.') from exc
+    except httpx.HTTPStatusError as exc:
+        upstream_status = exc.response.status_code
+        log.warning('AI adapter returned HTTP %s during citizen chat', upstream_status)
+        try:
+            upstream = exc.response.json()
+            detail = upstream.get('error', {}).get('message') if isinstance(upstream, dict) else None
+        except ValueError:
+            detail = None
+        mapped_status = status.HTTP_503_SERVICE_UNAVAILABLE if upstream_status in {401, 403, 429, 503} else status.HTTP_502_BAD_GATEWAY
+        raise HTTPException(mapped_status, detail or 'The configured AI assistant could not answer this request.') from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning('Citizen AI chat request failed: %s', type(exc).__name__)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'The AI assistant is unavailable. Start the adapter or check its configured URL.') from exc
+    result = body.get('data') if isinstance(body, dict) else None
+    answer = result.get('answer') if isinstance(result, dict) else None
+    if not isinstance(answer, str) or not answer.strip():
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, 'The AI assistant returned an invalid response.')
+    return answer.strip()
 
 
 @router.get('/status')
@@ -72,7 +111,9 @@ async def ai_status(user: CurrentUser):
             key_ok = bool(info.get('key_configured')) if isinstance(info, dict) and 'key_configured' in info else (status_val == 'adapter_ready')
             return {
                 'data': {
-                    'status': 'ready' if status_val == 'adapter_ready' else status_val,
+                    # /health only proves the adapter process is reachable; it does not
+                    # validate provider credentials or complete a real inference call.
+                    'status': 'configured_unverified' if status_val == 'adapter_ready' and key_ok else status_val,
                     'adapter_reachable': True,
                     'key_configured': key_ok,
                     'model': info.get('model') if isinstance(info, dict) else None,
@@ -88,6 +129,42 @@ async def ai_status(user: CurrentUser):
                 'model': None,
             }
         }
+
+
+@router.post('/chat')
+async def citizen_assistant(payload: AssistantChatRequest, user: CurrentUser):
+    if user.role != 'citizen':
+        raise HTTPException(status.HTTP_403_FORBIDDEN, 'The personal assistant is available to Citizen accounts only.')
+
+    complaint_docs = db().collection('complaints').where('reporter_uid', '==', user.uid).order_by('created_at', direction='DESCENDING').limit(20).get()
+    complaints = []
+    for snap in complaint_docs:
+        complaint = snap.to_dict() or {}
+        history = complaint.get('history') or []
+        complaints.append({
+            'id': snap.id,
+            'title': complaint.get('title', ''),
+            'status': complaint.get('status', 'unknown'),
+            'district': complaint.get('district', ''),
+            'area': complaint.get('area', ''),
+            'created_at': complaint.get('created_at').isoformat() if hasattr(complaint.get('created_at'), 'isoformat') else None,
+            'updated_at': complaint.get('updated_at').isoformat() if hasattr(complaint.get('updated_at'), 'isoformat') else None,
+            'history': [
+                {'status': event.get('status'), 'note': event.get('note', ''), 'at': event.get('at').isoformat() if hasattr(event.get('at'), 'isoformat') else None}
+                for event in history[-12:] if isinstance(event, dict)
+            ],
+        })
+    notification_docs = db().collection('users').document(user.uid).collection('notifications').order_by('created_at', direction='DESCENDING').limit(10).get()
+    notifications = [
+        {'title': (snap.to_dict() or {}).get('title', ''), 'body': (snap.to_dict() or {}).get('body', ''), 'read': bool((snap.to_dict() or {}).get('read', False))}
+        for snap in notification_docs
+    ]
+    context = {
+        'profile': {'name': user.name, 'district': user.district, 'area': user.area},
+        'complaints': complaints,
+        'notifications': notifications,
+    }
+    return {'data': {'answer': await call_chat_adapter(payload, context)}}
 
 
 @router.post('/analyze')

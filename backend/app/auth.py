@@ -31,7 +31,7 @@ def current_user(claims: Annotated[dict[str, Any], Depends(authenticated_claims)
     data = snapshot.to_dict() or {}
     if data.get('status') != 'active':
         raise HTTPException(status.HTTP_403_FORBIDDEN, 'This account is pending approval or suspended.')
-    return UserProfile(uid=uid, name=data.get('name') or claims.get('name') or '', email=data.get('email') or claims.get('email') or '', phone=data.get('phone', ''), role=data['role'], district=data.get('district'), city=data.get('city', 'Karachi'), area=data.get('area', ''), address=data.get('address', ''), status=data['status'], email_verified=bool(claims.get('email_verified')), photo_path=data.get('photo_path'))
+    return UserProfile(uid=uid, public_code=data.get('public_code'), name=data.get('name') or claims.get('name') or '', email=data.get('email') or claims.get('email') or '', phone=data.get('phone', ''), role=data['role'], district=data.get('district'), city=data.get('city', 'Karachi'), area=data.get('area', ''), address=data.get('address', ''), status=data['status'], email_verified=bool(claims.get('email_verified')), photo_path=data.get('photo_path'))
 
 
 CurrentUser = Annotated[UserProfile, Depends(current_user)]

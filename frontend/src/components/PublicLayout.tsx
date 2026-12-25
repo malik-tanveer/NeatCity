@@ -1,25 +1,24 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Github, MapPin, Menu, ShieldCheck, X } from 'lucide-react';
-import { BrandLogo } from './ui';
+import { ArrowRight, ChevronDown, Github, LayoutDashboard, MapPin, Menu, ShieldCheck, X } from 'lucide-react';
+import { useAuth } from '../auth/AuthProvider';
+import { ROLE_DASHBOARD_PATH, ROLE_TO_DISPLAY } from '../lib/domain';
+import { Avatar, BrandLogo } from './ui';
+import { ThemeToggle } from './ThemeToggle';
 
 const MAIN_LINKS = [
   { label: 'About', to: '/about' },
   { label: 'How It Works', to: '/how-it-works' },
-  { label: 'Hierarchy', to: '/hierarchy' },
+  // { label: 'Hierarchy', to: '/hierarchy' },
   { label: 'Districts', to: '/districts' },
-  { label: 'Features', to: '/features' },
-];
-
-const MORE_LINKS = [
   { label: 'Our Team', to: '/team' },
-  { label: 'Help & FAQs', to: '/help' },
   { label: 'Contact', to: '/contact' },
+  // { label: 'Features', to: '/features' },
+  { label: 'Help & FAQs', to: '/help' },
 ];
 
 export function PublicNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
@@ -42,38 +41,15 @@ export function PublicNavbar() {
               {item.label}
             </NavLink>
           ))}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMoreOpen((v) => !v)}
-              onBlur={() => setTimeout(() => setMoreOpen(false), 160)}
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-navy-900"
-            >
-              Project <ChevronDown className={`h-4 w-4 transition ${moreOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {moreOpen && (
-              <div className="absolute right-0 mt-1.5 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-elevated">
-                {MORE_LINKS.map((item) => (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMoreOpen(false)}
-                    className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
         </nav>
 
         <div className="hidden items-center gap-2.5 lg:flex">
+          <ThemeToggle />
           <Link to="/login" className="rounded-lg px-3.5 py-2 text-sm font-semibold text-navy-900 transition hover:bg-slate-100">
             Sign in
           </Link>
           <Link to="/register" className="nc-btn-primary py-2">
-            Citizen Sign Up <ArrowRight className="h-4 w-4" />
+            Sign Up <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
@@ -90,7 +66,7 @@ export function PublicNavbar() {
       {mobileOpen && (
         <div className="border-t border-slate-200 bg-white px-4 py-4 lg:hidden">
           <nav className="flex flex-col gap-1">
-            {[...MAIN_LINKS, ...MORE_LINKS].map((item) => (
+            {MAIN_LINKS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -106,6 +82,7 @@ export function PublicNavbar() {
             ))}
           </nav>
           <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-4">
+            <div className="flex justify-center"><ThemeToggle /></div>
             <Link to="/login" onClick={() => setMobileOpen(false)} className="nc-btn-outline w-full">
               Sign in
             </Link>
@@ -244,25 +221,39 @@ export function PublicPageHero({
 }
 
 export function PublicCtaBand() {
+  const { profile } = useAuth();
+  const dashboardPath = profile ? ROLE_DASHBOARD_PATH[profile.role] : null;
+  const roleLabel = profile ? ROLE_TO_DISPLAY[profile.role] : '';
+
   return (
     <section className="py-16">
       <div className="nc-container">
         <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-navy-900 px-8 py-12 text-white shadow-elevated lg:flex-row lg:items-center lg:px-12">
           <div className="max-w-2xl">
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-400">
-              Take Action in Your Neighborhood
+              {profile ? 'Signed In Session Active' : 'Take Action in Your Neighborhood'}
             </span>
             <h2 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
-              Every documented report creates a traceable path toward resolution.
+              {profile
+                ? `Welcome back, ${profile.name.split(' ')[0]}. Jump straight into your workspace.`
+                : 'Every documented report creates a traceable path toward resolution.'}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">
-              Register as a citizen to submit reports with photos and location, or sign in to your assigned NeatCity workspace.
+              {profile
+                ? `You are currently logged in as ${roleLabel}. Return directly to your private panel anytime.`
+                : 'Register as a citizen to submit reports with photos and location, or sign in to your assigned NeatCity workspace.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link to="/register" className="nc-btn-primary">
-              Register as Citizen <ArrowRight className="h-4 w-4" />
-            </Link>
+            {profile && dashboardPath ? (
+              <Link to={dashboardPath} className="nc-btn-primary">
+                <LayoutDashboard className="h-4 w-4" /> Open {roleLabel} Panel <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <Link to="/register" className="nc-btn-primary">
+                Register as Citizen <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
             <Link
               to="/contact"
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-navy-600 bg-navy-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-700"

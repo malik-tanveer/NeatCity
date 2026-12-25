@@ -24,7 +24,7 @@ import {
   StatusBadge,
   SuccessBanner,
 } from '../../components/ui';
-import { KARACHI_DISTRICTS, ROLE_TO_DISPLAY, extractApiError, formatDateTime, formatRelativeTime } from '../../lib/domain';
+import { DISTRICT_DETAILS, KARACHI_DISTRICTS, ROLE_TO_DISPLAY, extractApiError, formatDateTime, formatRelativeTime } from '../../lib/domain';
 
 export function NotificationsPage({ user, onNotify }: { user: ApiUser; onNotify: (msg: string) => void }) {
   const qc = useQueryClient();
@@ -119,8 +119,17 @@ export function ProfileSettingsPage({ user, onNotify }: { user: ApiUser; onNotif
   const auth = useAuth();
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone || '');
-  const [district, setDistrict] = useState(user.district || 'Karachi East');
-  const [area, setArea] = useState(user.area || '');
+  const initialDistrictKnown = KARACHI_DISTRICTS.includes((user.district || '') as (typeof KARACHI_DISTRICTS)[number]);
+  const [districtChoice, setDistrictChoice] = useState(initialDistrictKnown ? user.district || 'Karachi East' : 'Other');
+  const [otherDistrict, setOtherDistrict] = useState(initialDistrictKnown ? '' : user.district || '');
+  const [areaChoice, setAreaChoice] = useState(() => {
+    const allowed = DISTRICT_DETAILS.find((item) => item.name === user.district)?.areas || [];
+    return allowed.includes(user.area || '') ? user.area || '' : 'Other';
+  });
+  const [otherArea, setOtherArea] = useState(() => {
+    const allowed = DISTRICT_DETAILS.find((item) => item.name === user.district)?.areas || [];
+    return allowed.includes(user.area || '') ? '' : user.area || '';
+  });
   const [address, setAddress] = useState(user.address || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -128,12 +137,22 @@ export function ProfileSettingsPage({ user, onNotify }: { user: ApiUser; onNotif
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const resolvedDistrict = districtChoice === 'Other' ? otherDistrict.trim() : districtChoice;
+    const resolvedArea = areaChoice === 'Other' ? otherArea.trim() : areaChoice;
+    if (user.role === 'citizen' && resolvedDistrict.length < 2) {
+      setErr('Enter a valid district.');
+      return;
+    }
+    if (resolvedArea.length < 2) {
+      setErr('Select or enter an area or locality.');
+      return;
+    }
     setBusy(true);
     setErr('');
     setOk('');
     try {
-      const payload: Partial<ApiUser> = { name, phone, area, address };
-      if (user.role === 'citizen') payload.district = district;
+      const payload: Partial<ApiUser> = { name, phone, area: resolvedArea, address };
+      if (user.role === 'citizen') payload.district = resolvedDistrict;
       await auth.updateAccount(payload);
       setOk('Profile changes saved.');
       onNotify('Profile updated.');
@@ -159,6 +178,7 @@ export function ProfileSettingsPage({ user, onNotify }: { user: ApiUser; onNotif
             <div>
               <div className="font-display text-lg font-bold text-navy-900">{user.name}</div>
               <div className="text-xs text-slate-500">{user.email}</div>
+              {user.public_code && <div className="mt-1 text-[11px] font-semibold text-emerald-700">NeatCity code · {user.public_code}</div>}
             </div>
           </div>
 
@@ -179,18 +199,29 @@ export function ProfileSettingsPage({ user, onNotify }: { user: ApiUser; onNotif
             <div>
               <label className="nc-label">District</label>
               {user.role === 'citizen' ? (
-                <select className="nc-input" value={district} onChange={(e) => setDistrict(e.target.value)}>
-                  {KARACHI_DISTRICTS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+                <>
+                  <select className="nc-input" value={districtChoice} onChange={(e) => { setDistrictChoice(e.target.value); setAreaChoice(''); setOtherArea(''); }}>
+                    {KARACHI_DISTRICTS.map((d) => <option key={d} value={d}>{d.replace('Karachi ', '')}</option>)}
+                    <option value="Other">Other</option>
+                  </select>
+                  {districtChoice === 'Other' && <input className="nc-input mt-2" aria-label="Other district" value={otherDistrict} onChange={(e) => setOtherDistrict(e.target.value)} placeholder="Enter your district" required />}
+                </>
               ) : (
                 <input className="nc-input" value={user.district || 'City-wide access'} readOnly disabled />
               )}
             </div>
             <div>
               <label className="nc-label">Area / Block</label>
-              <input className="nc-input" value={area} onChange={(e) => setArea(e.target.value)} />
+              {user.role === 'citizen' ? (
+                <>
+                  <select className="nc-input" value={areaChoice} onChange={(e) => setAreaChoice(e.target.value)}>
+                    <option value="">Select an area</option>
+                    {(DISTRICT_DETAILS.find((item) => item.name === districtChoice)?.areas || []).map((item) => <option key={item} value={item}>{item}</option>)}
+                    <option value="Other">Other area</option>
+                  </select>
+                  {areaChoice === 'Other' && <input className="nc-input mt-2" aria-label="Other area" value={otherArea} onChange={(e) => setOtherArea(e.target.value)} placeholder="Enter your area or locality" required />}
+                </>
+              ) : <input className="nc-input" value={user.area || ''} readOnly disabled />}
             </div>
           </div>
           <div>
@@ -230,6 +261,7 @@ export function ProfileSettingsPage({ user, onNotify }: { user: ApiUser; onNotif
 export function AuditInboxPage({ user }: { user: ApiUser }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'audit' | 'contact'>('audit');
+  const [statusError, setStatusError] = useState('');
 
   const auditQ = useQuery({
     queryKey: ['audit', user.uid, 'full'],
@@ -251,6 +283,7 @@ export function AuditInboxPage({ user }: { user: ApiUser }) {
         title="Audit Logs & Contact Inbox"
         description="Inspect platform security events and public inquiries submitted through the NeatCity website."
       />
+      {statusError && <ErrorBanner message={statusError} />}
 
       <div className="flex gap-2">
         <button
@@ -316,17 +349,27 @@ export function AuditInboxPage({ user }: { user: ApiUser }) {
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge value={m.status} />
-                    {m.status !== 'resolved' && (
-                      <button
-                        className="nc-btn-outline px-2.5 py-1 text-xs"
-                        onClick={async () => {
-                          await apiService.updateContactStatus(m.id, 'resolved');
+                    <label className="sr-only" htmlFor={`contact-status-${m.id}`}>Update inquiry status</label>
+                    <select
+                      id={`contact-status-${m.id}`}
+                      className="nc-input min-w-36 py-1 text-xs"
+                      value={m.status === 'reviewed' ? 'under_review' : m.status === 'resolved' ? 'closed' : m.status}
+                      onChange={async (event) => {
+                        const next = event.target.value as 'new' | 'under_review' | 'responded' | 'closed';
+                        try {
+                          setStatusError('');
+                          await apiService.updateContactStatus(m.id, next);
                           await qc.invalidateQueries({ queryKey: ['contact-messages'] });
-                        }}
-                      >
-                        Mark Resolved
-                      </button>
-                    )}
+                        } catch (error) {
+                          setStatusError(extractApiError(error));
+                        }
+                      }}
+                    >
+                      <option value="new">New</option>
+                      <option value="under_review">Under Review</option>
+                      <option value="responded">Responded</option>
+                      <option value="closed">Closed</option>
+                    </select>
                   </div>
                 </div>
                 <p className="text-sm text-slate-600">{m.message}</p>
@@ -449,8 +492,8 @@ export function WasteDetectionPage({ user }: { user: ApiUser }) {
   const statusLabel = (() => {
     const s = statusQ.data;
     if (!s) return { text: 'Checking AI adapter…', tone: 'bg-slate-100 text-slate-600' };
-    if (s.status === 'ready' && s.key_configured) {
-      return { text: `Adapter Ready · ${s.model || 'Gemini'}`, tone: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' };
+    if (s.status === 'configured_unverified' && s.key_configured) {
+      return { text: `Adapter reachable · provider unverified · ${s.model || 'Gemini'}`, tone: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' };
     }
     if (s.status === 'key_missing') {
       return { text: 'GEMINI_API_KEY Missing', tone: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' };

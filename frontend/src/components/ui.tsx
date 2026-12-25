@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, ImageOff, Loader2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ImageOff, Loader2, RefreshCw, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { DISTRICT_DETAILS, type DistrictInfo, formatStatusLabel, priorityBadgeClasses, statusBadgeClasses } from '../lib/domain';
 
@@ -257,6 +257,29 @@ export function EvidenceImage({ fileId, label }: { fileId?: string | null; label
         )}
       </div>
     </div>
+  );
+}
+
+export function RefreshButton({
+  onClick,
+  refreshing = false,
+  label = 'Refresh',
+}: {
+  onClick: () => void;
+  refreshing?: boolean;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={refreshing}
+      className="nc-btn-outline py-2 text-xs sm:text-sm"
+      title="Fetch latest data from server"
+    >
+      <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-emerald-600' : 'text-slate-500'}`} />
+      <span>{refreshing ? 'Refreshing…' : label}</span>
+    </button>
   );
 }
 

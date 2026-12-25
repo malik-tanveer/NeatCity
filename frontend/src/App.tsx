@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { useAuth } from './auth/AuthProvider';
 import { AppShell } from './components/AppShell';
@@ -26,6 +26,7 @@ import { StaffDashboard } from './pages/app/StaffDashboard';
 import { CitizenDashboard } from './pages/app/CitizenDashboard';
 import { ComplaintDetailPage, ComplaintFormPage, ComplaintsListPage } from './pages/app/ComplaintsViews';
 import { TasksPage } from './pages/app/TasksViews';
+import { PersonalAssistantPage } from './pages/app/PersonalAssistantPage';
 import { AnalyticsPage, MapPage } from './pages/app/MapAnalyticsViews';
 import { AccountRequestsPage, InvitationsPage, PeoplePage } from './pages/app/PeopleInvitesViews';
 import {
@@ -46,7 +47,27 @@ function RoleIndexRedirect() {
     );
   }
   if (!auth.profile) return <Navigate to="/login" replace />;
-  return <Navigate to={ROLE_DASHBOARD_PATH[auth.profile.role]} replace />;
+  return <Navigate to={auth.profile.public_code ? `/app/u/${auth.profile.public_code}` : ROLE_DASHBOARD_PATH[auth.profile.role]} replace />;
+}
+
+function UserHomeRoute({ selectedDistrict, setSelectedDistrict, onNotify }: { selectedDistrict: string; setSelectedDistrict: (district: string) => void; onNotify: (message: string) => void }) {
+  const auth = useAuth();
+  const { code = '' } = useParams();
+  if (auth.loading) return <div className="flex min-h-screen items-center justify-center bg-[#f6f8f7]"><LoadingState label="Loading your NeatCity account…" /></div>;
+  if (!auth.profile) return <Navigate to="/login" replace />;
+  if (!auth.profile.public_code) return <Navigate to={ROLE_DASHBOARD_PATH[auth.profile.role]} replace />;
+  if (code !== auth.profile.public_code) return <Navigate to={`/app/u/${auth.profile.public_code}`} replace />;
+
+  return (
+    <ProtectedRoleLayout allowedRole={auth.profile.role} selectedDistrict={selectedDistrict} setSelectedDistrict={setSelectedDistrict}>
+      {(user) => {
+        if (user.role === 'admin') return <AdminDashboard user={user} district={selectedDistrict} />;
+        if (user.role === 'team_leader') return <TeamLeaderDashboard user={user} />;
+        if (user.role === 'staff') return <StaffDashboard user={user} />;
+        return <CitizenDashboard user={user} />;
+      }}
+    </ProtectedRoleLayout>
+  );
 }
 
 function ProtectedRoleLayout({
@@ -128,7 +149,6 @@ export default function App() {
   return (
     <>
       <Routes>
-        {/* ================= PUBLIC WEBSITE (Outside /app) ================= */}
         <Route path="/" element={<HomePage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/hierarchy" element={<HierarchyPage />} />
@@ -155,6 +175,7 @@ export default function App() {
 
         {/* ================= PRIVATE APPLICATION (/app) ================= */}
         <Route path="/app" element={<RoleIndexRedirect />} />
+        <Route path="/app/u/:code" element={<UserHomeRoute selectedDistrict={selectedDistrict} setSelectedDistrict={setSelectedDistrict} onNotify={notify} />} />
 
         {/* Admin Portal */}
         <Route
@@ -455,6 +476,14 @@ export default function App() {
           element={
             <ProtectedRoleLayout allowedRole="citizen" selectedDistrict={selectedDistrict} setSelectedDistrict={setSelectedDistrict}>
               {(u) => <WasteDetectionPage user={u} />}
+            </ProtectedRoleLayout>
+          }
+        />
+        <Route
+          path="/app/citizen/assistant"
+          element={
+            <ProtectedRoleLayout allowedRole="citizen" selectedDistrict={selectedDistrict} setSelectedDistrict={setSelectedDistrict}>
+              {(u) => <PersonalAssistantPage user={u} />}
             </ProtectedRoleLayout>
           }
         />

@@ -255,14 +255,32 @@ export function extractApiError(error: unknown): string {
       };
     };
   };
+  const responseMessage = err?.response?.data?.error?.message || err?.response?.data?.detail || '';
+  const storageMessage = `${responseMessage} ${err?.message || ''}`.toLowerCase();
+  if (storageMessage.includes('accountdisabled') || (storageMessage.includes('billing account') && storageMessage.includes('closed'))) {
+    return 'Image upload is unavailable because the Firebase project billing account is closed. The image was not accepted. Ask the project owner to reactivate billing or configure a compatible image-storage provider.';
+  }
   const details = err?.response?.data?.error?.details;
   if (details?.length) {
     return details.map((d) => `${d.field || 'field'}: ${d.message || 'invalid'}`).join(' · ');
   }
   return (
-    err?.response?.data?.error?.message ||
-    err?.response?.data?.detail ||
+    responseMessage ||
     err?.message ||
     'Request failed. Please check the API connection.'
   );
+}
+
+export function validateImageUpload(file: Pick<File, 'name' | 'type' | 'size'>): string | null {
+  const videoName = /\.(3gp|avi|m4v|mkv|mov|mp4|mpeg|mpg|webm|wmv)$/i.test(file.name);
+  if (file.type.startsWith('video/') || videoName) {
+    return 'Video uploads are disabled. Choose a JPEG, PNG, or WebP image instead.';
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    return 'Unsupported file type. Choose a JPEG, PNG, or WebP image.';
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    return 'Image must be 4 MB or smaller.';
+  }
+  return null;
 }

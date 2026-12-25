@@ -1,6 +1,8 @@
+import secrets
 from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from fastapi import HTTPException
+from firebase_admin import firestore
 from app.auth import CurrentUser, authenticated_claims
 from app.core.firebase import db
 from app.schemas import CitizenRegistration, ProfileUpdate
@@ -11,7 +13,34 @@ router = APIRouter(prefix='/auth', tags=['Authentication'])
 
 @router.get('/me')
 def me(user: CurrentUser):
-    return {'data': user.model_dump()}
+    user_ref = db().collection('users').document(user.uid)
+    existing = user_ref.get()
+    existing_data = existing.to_dict() or {} if existing.exists else {}
+    if existing_data.get('public_code'):
+        return {'data': {**user.model_dump(), 'public_code': existing_data['public_code']}}
+
+    for _ in range(5):
+        code = f"NC-{secrets.token_hex(5).upper()}"
+        code_ref = db().collection('public_user_codes').document(code)
+        transaction = db().transaction()
+
+        @firestore.transactional
+        def reserve(tx):
+            profile_snapshot = user_ref.get(transaction=tx)
+            profile = profile_snapshot.to_dict() or {} if profile_snapshot.exists else {}
+            if profile.get('public_code'):
+                return profile['public_code']
+            reservation = code_ref.get(transaction=tx)
+            if reservation.exists:
+                return None
+            tx.set(code_ref, {'uid': user.uid, 'created_at': utc_now()})
+            tx.set(user_ref, {**user.model_dump(), 'public_code': code, 'created_at': profile.get('created_at', utc_now()), 'updated_at': utc_now()}, merge=True)
+            return code
+
+        assigned_code = reserve(transaction)
+        if assigned_code:
+            return {'data': {**user.model_dump(), 'public_code': assigned_code}}
+    raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Could not assign a unique NeatCity account code. Please retry.')
 
 
 @router.patch('/me')

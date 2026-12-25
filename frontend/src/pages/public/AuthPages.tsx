@@ -7,6 +7,8 @@ import { sendPasswordResetEmail } from 'firebase/auth';
 import {
   ArrowRight,
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   Lock,
@@ -17,7 +19,7 @@ import { loginErrorMessage, useAuth } from '../../auth/AuthProvider';
 import { BrandLogo, ErrorBanner, SuccessBanner } from '../../components/ui';
 import { apiService } from '../../lib/api';
 import { firebaseAuth } from '../../lib/firebase';
-import { KARACHI_DISTRICTS, ROLE_DASHBOARD_PATH, ROLE_TO_DISPLAY, extractApiError } from '../../lib/domain';
+import { DISTRICT_DETAILS, KARACHI_DISTRICTS, ROLE_DASHBOARD_PATH, ROLE_TO_DISPLAY, extractApiError } from '../../lib/domain';
 
 function AuthShell({
   title,
@@ -99,6 +101,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm({
     resolver: zodResolver(loginSchema),
@@ -107,7 +110,7 @@ export function LoginPage() {
 
   useEffect(() => {
     if (auth.profile) {
-      navigate(ROLE_DASHBOARD_PATH[auth.profile.role], { replace: true });
+      navigate(auth.profile.public_code ? `/app/u/${auth.profile.public_code}` : ROLE_DASHBOARD_PATH[auth.profile.role], { replace: true });
     }
   }, [auth.profile, navigate]);
 
@@ -116,7 +119,7 @@ export function LoginPage() {
     setError('');
     try {
       const user = await auth.signIn(values.email, values.password);
-      navigate(ROLE_DASHBOARD_PATH[user.role], { replace: true });
+      navigate(user.public_code ? `/app/u/${user.public_code}` : ROLE_DASHBOARD_PATH[user.role], { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
@@ -163,7 +166,12 @@ export function LoginPage() {
         </div>
         <div>
           <label className="nc-label" htmlFor="login-password">Password</label>
-          <input id="login-password" className="nc-input" type="password" autoComplete="current-password" {...form.register('password')} placeholder="••••••••" />
+          <div className="relative">
+            <input id="login-password" className="nc-input pr-11" type={showPassword ? 'text' : 'password'} autoComplete="current-password" {...form.register('password')} placeholder="••••••••" />
+            <button type="button" className="absolute inset-y-0 right-0 grid w-11 place-items-center text-slate-500 hover:text-navy-900" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           {form.formState.errors.password && (
             <p className="mt-1 text-xs text-rose-600">{form.formState.errors.password.message}</p>
           )}
@@ -193,9 +201,18 @@ const citizenRegisterSchema = z.object({
   phone: z.string().min(7, 'Enter a valid phone number.').max(24),
   password: z.string().min(8, 'Use at least 8 characters.'),
   city: z.string().min(2).max(80),
-  district: z.enum(KARACHI_DISTRICTS),
+  district: z.string().min(2, 'Select your district.'),
+  otherDistrict: z.string().optional(),
   area: z.string().min(2, 'Enter your area or block.').max(100),
+  otherArea: z.string().optional(),
   address: z.string().min(5, 'Enter your street address.').max(240),
+}).superRefine((values, context) => {
+  if (values.district === 'Other' && (values.otherDistrict || '').trim().length < 2) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['otherDistrict'], message: 'Enter your district name.' });
+  }
+  if (values.area === 'Other' && (values.otherArea || '').trim().length < 2) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['otherArea'], message: 'Enter your area or locality.' });
+  }
 });
 
 export function RegisterPage() {
@@ -213,8 +230,10 @@ export function RegisterPage() {
       phone: '',
       password: '',
       city: 'Karachi',
-      district: 'Karachi East' as const,
+      district: 'Karachi East',
       area: '',
+      otherDistrict: '',
+      otherArea: '',
       address: '',
     },
   });
@@ -228,8 +247,8 @@ export function RegisterPage() {
           email: values.email,
           phone: values.phone,
           city: values.city,
-          district: values.district,
-          area: values.area,
+          district: values.district === 'Other' ? values.otherDistrict!.trim() : values.district,
+          area: values.area === 'Other' ? values.otherArea!.trim() : values.area,
           address: values.address,
         },
         values.password
@@ -333,16 +352,21 @@ export function RegisterPage() {
         </div>
         <div className="grid gap-3.5 sm:grid-cols-2">
           <div>
-            <label className="nc-label">Karachi District *</label>
-            <select className="nc-input" {...form.register('district')}>
-              {KARACHI_DISTRICTS.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
+            <label className="nc-label" htmlFor="register-district">District *</label>
+            <select id="register-district" className="nc-input" {...form.register('district', { onChange: () => { form.setValue('area', ''); form.setValue('otherArea', ''); } })}>
+              {KARACHI_DISTRICTS.map((d) => <option key={d} value={d}>{d.replace('Karachi ', '')}</option>)}
+              <option value="Other">Other</option>
             </select>
+            {form.watch('district') === 'Other' && <div className="mt-2"><label className="nc-label" htmlFor="register-other-district">District name *</label><input id="register-other-district" className="nc-input" {...form.register('otherDistrict')} placeholder="Enter your district" />{form.formState.errors.otherDistrict && <p className="mt-1 text-xs text-rose-600">{form.formState.errors.otherDistrict.message}</p>}</div>}
           </div>
           <div>
-            <label className="nc-label">Area / Block *</label>
-            <input className="nc-input" {...form.register('area')} placeholder="e.g. Gulshan Block 7" />
+            <label className="nc-label" htmlFor="register-area">Area / Locality *</label>
+            <select id="register-area" className="nc-input" {...form.register('area')}>
+              <option value="">Select an area</option>
+              {(DISTRICT_DETAILS.find((item) => item.name === form.watch('district'))?.areas || []).map((area) => <option key={area} value={area}>{area}</option>)}
+              <option value="Other">Other area</option>
+            </select>
+            {form.watch('area') === 'Other' && <div className="mt-2"><label className="nc-label" htmlFor="register-other-area">Area / Locality *</label><input id="register-other-area" className="nc-input" {...form.register('otherArea')} placeholder="Enter your area or locality" />{form.formState.errors.otherArea && <p className="mt-1 text-xs text-rose-600">{form.formState.errors.otherArea.message}</p>}</div>}
             {form.formState.errors.area && <p className="mt-1 text-xs text-rose-600">{form.formState.errors.area.message}</p>}
           </div>
         </div>
@@ -471,7 +495,7 @@ export function AcceptInvitePage() {
           area,
           address,
         });
-        navigate(ROLE_DASHBOARD_PATH[created.role], { replace: true });
+        navigate(created.public_code ? `/app/u/${created.public_code}` : ROLE_DASHBOARD_PATH[created.role], { replace: true });
         return;
       }
       if (password.length < 8) {
