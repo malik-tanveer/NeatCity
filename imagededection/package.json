@@ -4,9 +4,11 @@
   "description": "AI waste classification module using Gemini",
   "type": "module",
   "scripts": {
-    "dev": "tsx src/test.ts",
+    "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/test.ts"
+    "test": "npm run build && node dist/test.js",
+    "service": "npm run build && node dist/server.js",
+    "start": "node dist/server.js"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

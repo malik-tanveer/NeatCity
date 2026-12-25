@@ -39,8 +39,6 @@ export async function analyzeWasteImage(
   if (!responseText) {
     throw new Error("Gemini returned an empty response.");
   }
-console.log("RAW GEMINI RESPONSE:", responseText);
-
   const parsedResponse: unknown = JSON.parse(responseText);
 
   return WasteAnalysisSchema.parse(parsedResponse);

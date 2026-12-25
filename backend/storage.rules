@@ -1,0 +1,7 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Files are streamed through FastAPI for MIME, size, role, and ownership checks.
+    match /{path=**} { allow read, write: if false; }
+  }
+}

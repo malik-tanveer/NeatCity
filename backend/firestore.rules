@@ -1,0 +1,8 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Application data is accessed through the authenticated FastAPI service.
+    // Firebase Admin SDK bypasses these client rules; API authorization remains mandatory.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

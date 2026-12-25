@@ -44,7 +44,9 @@ Return exactly one JSON object:
       "waste_name": "Disposable plastic cups",
       "category": "plastic",
       "material_type": "Plastic",
-      "recyclable": true,
+      "recyclable": false,
+      "recycling_classification": "Conditionally Recyclable",
+      "disposal_guidance": "Empty and rinse if practical; check local collection rules before recycling.",
       "condition": "Used",
       "confidence": 0.90
     }
@@ -58,8 +60,15 @@ FIELD RULES:
 - category: One exact lowercase category.
 - material_type: Material if identifiable.
 - recyclable: true or false; avoid guessing.
+- recycling_classification: exactly one of Recyclable, Non-Recyclable, or Conditionally Recyclable.
+- disposal_guidance: short, practical general guidance. Do not claim a specific Karachi facility or service exists.
 - condition: Visible physical condition.
 - confidence: Number between 0 and 1.
+- recyclable is true only when recycling_classification is Recyclable; use false for the other two classes.
+- Use Conditionally Recyclable when recycling depends on material grade, cleanliness, separation, or local collection availability.
+- Do not label an item Recyclable based only on a generic material name when contamination or local acceptance is unknown.
+- Use Non-Recyclable only when the visible item/material is generally not accepted for recycling; explain safer disposal when known.
+- Disposal advice is general and must not invent Karachi-specific recycling services.
 - image_status: waste_detected or no_waste_detected.
 - items: Grouped list without duplicate entries.
 - summary: Short image description.

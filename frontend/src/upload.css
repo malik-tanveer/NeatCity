@@ -1,0 +1,1 @@
+.photo-preview{display:block;max-height:130px;max-width:100%;object-fit:contain;border-radius:6px;margin-bottom:2px}.photo-upload:has(.photo-preview){min-height:120px}.photo-upload input{z-index:2}

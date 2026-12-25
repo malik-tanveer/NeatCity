@@ -9,6 +9,41 @@
 
 ---
 
+## 0. Current Status
+
+**Stage:** Planning / Documentation (Hackathon submission)
+
+**What exists:**
+- This project explanation document
+- Problem statement (Task 4 of 6: Saaf Karachi — Clean and Cool)
+- Reference images from the CodeStorm Hack Day Karachi brief
+
+**What is still to be built:**
+- Mobile Application (Citizen, Field Worker, Cleaner, Admin, Department Manager, Board, Developer)
+- Web Portal
+- Backend API and database
+- AI waste recognition (bonus feature)
+
+---
+
+## A. Tech Stack (Suggested)
+
+| Layer | Suggestion |
+|---|---|
+| Mobile App | Flutter / React Native |
+| Web Portal | React / Next.js |
+| Backend | Node.js (Express) or Python (FastAPI / Django) |
+| Database | PostgreSQL (with PostGIS for location / map queries) |
+| File Storage | Cloud storage for photographs (e.g., AWS S3 / Cloudinary) |
+| Maps | Google Maps / Mapbox / OpenStreetMap |
+| AI | Google Gemini (waste recognition, urgency rating, recycling detection) |
+| Authentication | Firebase Auth / Auth0 / custom JWT |
+| Notifications | Firebase Cloud Messaging / email |
+
+> Choose one stack and keep the mobile app and web portal sharing the same backend and accounts, as described in this document.
+
+---
+
 ## 1. Project Overview
 
 NeatCity is a centralized Smart Waste Management and Civic Operations Platform designed to improve how cities identify, report, manage, monitor, and resolve waste-related problems.
@@ -1044,5 +1079,94 @@ NeatCity is built around the following principles:
 It transforms waste reporting into a structured operational process, from initial reporting and field inspection to task assignment, physical cleaning, evidence submission, verification, and strategic monitoring.
 
 With a unified role system, mobile application, web portal, centralized city map, accountability records, and AI-assisted intelligence, NeatCity aims to make urban waste management more organized, transparent, and measurable.
+
+**NeatCity — Smarter Cities. Cleaner Futures.**
+
+---
+
+## 21. Getting Started (Setup Guide)
+
+### Prerequisites
+- Node.js (or Python) installed
+- PostgreSQL database created
+- Google Gemini API key (for AI features)
+- Map provider API key (Google Maps / Mapbox)
+
+### Steps
+1. Clone the repository.
+2. Copy `.env.example` to `.env` and fill in:
+   - Database connection string
+   - Gemini API key
+   - Map API key
+   - JWT secret
+3. Run database migrations to create tables (users, reports, tasks, evidence, audit logs).
+4. Start the backend API server.
+5. Start the mobile app and web portal, pointing both at the same API.
+
+> Both the mobile app and web portal must connect to the **same backend** so accounts, roles, and data stay unified.
+
+---
+
+## 22. Database Schema (Overview)
+
+| Table | Purpose |
+|---|---|
+| users | Accounts, roles, permissions |
+| roles | Role definitions (Citizen, Cleaner, Admin, etc.) |
+| reports | Waste reports submitted by citizens / field workers |
+| report_evidence | Photographs attached to reports |
+| cleaning_tasks | Assigned cleaning work |
+| task_evidence | Before / after cleaning photographs |
+| audit_log | Who did what and when (accountability) |
+| notifications | Role-based notifications |
+| areas | Operational / inspection areas |
+| hotspots | Repeated waste accumulation areas |
+
+Key relationships:
+- One user has one primary role.
+- One report can have one cleaning task.
+- One cleaning task is handled by one cleaner/team at a time.
+- Every important action writes to the audit log.
+
+---
+
+## 23. API Overview (Suggested Endpoints)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| /auth/register | POST | Create account |
+| /auth/login | POST | Sign in |
+| /reports | GET/POST | List / submit waste reports |
+| /reports/:id | GET/PUT | View / update a report |
+| /tasks | GET/POST | List / create cleaning tasks |
+| /tasks/:id | PUT | Update task status / submit evidence |
+| /verify/:id | POST | Admin verify / request rework |
+| /map/reports | GET | Map markers for reports |
+| /notifications | GET | Role-based notifications |
+| /audit-log | GET | Accountability history |
+
+> Secure every endpoint with role-based access control enforced on the server, not only in the UI.
+
+---
+
+## 24. Current vs Planned (AI) Features
+
+| Feature | Status |
+|---|---|
+| Report waste with photo + location | Planned |
+| Map view of reports (new / in progress / fixed) | Planned |
+| Cleaning task assignment & verification | Planned |
+| Unified mobile + web identity | Planned |
+| AI: Gemini reads photo & rates urgency | Bonus / Future |
+| AI: Gemini spots recyclables from photo | Bonus / Future |
+| AI: hotspot prediction & operational insights | Future |
+
+---
+
+## 25. Conclusion
+
+NeatCity turns waste reporting into a structured, accountable process — from citizen report and field inspection to task assignment, physical cleaning, photo evidence, admin verification, and strategic monitoring. With a unified role system across mobile and web, a centralized city map, audit history, and optional AI intelligence, it gives Karachi (and later other cities) a transparent way to stay clean.
+
+Keep the scope realistic for the hackathon: build the core reporting → assignment → cleaning → verification flow first, then add AI and map features as time allows.
 
 **NeatCity — Smarter Cities. Cleaner Futures.**
