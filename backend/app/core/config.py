@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     app_name: str = 'NeatCity API'
     api_prefix: str = '/api/v1'
     frontend_origins: str = 'http://localhost:5173'
+    frontend_app_url: str = 'http://localhost:5173'
+    invitation_expiry_days: int = 7
     firebase_project_id: str = ''
     firebase_storage_bucket: str = ''
     google_application_credentials: str = ''

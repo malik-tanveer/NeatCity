@@ -5,7 +5,7 @@ from firebase_admin import auth as firebase_auth
 
 from app.auth import AdminOnly, authenticated_claims, audit
 from app.core.firebase import db
-from app.schemas import AccountDecision, AccountRequestCreate, RejectRequest
+from app.schemas import AccountDecision, AccountRequestCreate, RejectRequest, UserRoleUpdate
 from app.services import doc_data, utc_now, write_notification
 
 router = APIRouter(tags=['Account requests and people'])
@@ -93,6 +93,49 @@ def suspend_user(uid: str, admin: AdminOnly):
     firebase_auth.set_custom_user_claims(uid, claims)
     audit(admin, 'user.suspended', 'user', uid)
     return {'data': {'uid': uid, 'status': 'suspended'}}
+
+
+@router.post('/users/{uid}/reactivate')
+def reactivate_user(uid: str, admin: AdminOnly):
+    ref = db().collection('users').document(uid)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'User was not found.')
+    data = snap.to_dict() or {}
+    ref.update({'status': 'active', 'updated_at': utc_now()})
+    account = firebase_auth.get_user(uid)
+    claims = dict(account.custom_claims or {})
+    claims.update({'account_status': 'active', 'role': data.get('role'), 'district': data.get('district')})
+    firebase_auth.set_custom_user_claims(uid, claims)
+    audit(admin, 'user.reactivated', 'user', uid, {'district': data.get('district')})
+    return {'data': {'uid': uid, 'status': 'active'}}
+
+
+@router.patch('/users/{uid}')
+def update_user_role_or_district(uid: str, payload: UserRoleUpdate, admin: AdminOnly):
+    if uid == admin.uid:
+        raise HTTPException(status.HTTP_409_CONFLICT, 'You cannot change your own administrator role here.')
+    ref = db().collection('users').document(uid)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'User was not found.')
+    existing = snap.to_dict() or {}
+    if payload.role in {'team_leader', 'staff'} and not payload.district:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, 'Assign a Karachi district for operational roles.')
+    updates = {'role': payload.role, 'district': payload.district, 'updated_at': utc_now()}
+    ref.update(updates)
+    try:
+        account = firebase_auth.get_user(uid)
+        claims = dict(account.custom_claims or {})
+        claims.update({'role': payload.role, 'district': payload.district})
+        firebase_auth.set_custom_user_claims(uid, claims)
+        firebase_auth.revoke_refresh_tokens(uid)
+    except Exception as exc:
+        ref.update({'role': existing.get('role'), 'district': existing.get('district'), 'updated_at': utc_now()})
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Could not sync updated permissions with Firebase Auth.') from exc
+    write_notification(uid, 'Account permissions updated', f"Your role is now {payload.role.replace('_', ' ')} ({payload.district or 'Karachi'}).", 'account_updated', uid)
+    audit(admin, 'user.permissions_updated', 'user', uid, {'role': payload.role, 'district': payload.district, 'note': payload.note})
+    return {'data': {'uid': uid, 'role': payload.role, 'district': payload.district}}
 
 
 @router.get('/users')

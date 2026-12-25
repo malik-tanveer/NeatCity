@@ -59,8 +59,35 @@ async def call_detection(content: bytes, content_type: str, filename: str) -> di
 
 
 @router.get('/status')
-def ai_status(user: CurrentUser):
-    return {'data': {'status': 'configured' if settings.ai_model_base_url else 'not_configured', 'model_service_url': settings.ai_model_base_url or None}}
+async def ai_status(user: CurrentUser):
+    if not settings.ai_model_base_url:
+        return {'data': {'status': 'not_configured', 'adapter_reachable': False, 'key_configured': False, 'model': None}}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(3, connect=2)) as client:
+            response = await client.get(f"{settings.ai_model_base_url.rstrip('/')}/health")
+            response.raise_for_status()
+            body = response.json()
+            info = body.get('data') if isinstance(body, dict) else {}
+            status_val = info.get('status') if isinstance(info, dict) else 'unknown'
+            key_ok = bool(info.get('key_configured')) if isinstance(info, dict) and 'key_configured' in info else (status_val == 'adapter_ready')
+            return {
+                'data': {
+                    'status': 'ready' if status_val == 'adapter_ready' else status_val,
+                    'adapter_reachable': True,
+                    'key_configured': key_ok,
+                    'model': info.get('model') if isinstance(info, dict) else None,
+                    'human_verified': False,
+                }
+            }
+    except (httpx.HTTPError, ValueError):
+        return {
+            'data': {
+                'status': 'unreachable',
+                'adapter_reachable': False,
+                'key_configured': False,
+                'model': None,
+            }
+        }
 
 
 @router.post('/analyze')
@@ -68,7 +95,13 @@ async def analyze_uploaded_image(file: UploadFile, user: CurrentUser):
     content = await file.read(settings.max_upload_bytes + 1)
     content_type = validate_image(content, file.content_type or '')
     result = await call_detection(content, content_type, file.filename or 'waste-image')
-    return {'data': result}
+    return {
+        'data': {
+            **result,
+            'human_verified': False,
+            'disclaimer': 'AI-assisted prediction for human review only. Not an official municipal decision.',
+        }
+    }
 
 
 @router.post('/complaints/{complaint_id}/analyze')
@@ -84,7 +117,14 @@ async def analyze_complaint_image(complaint_id: str, user: CurrentUser):
     content = bucket().blob(metadata['storage_path']).download_as_bytes()
     content_type = validate_image(content, metadata.get('content_type', ''))
     result = await call_detection(content, content_type, image_id)
-    stored = {**result, 'status': 'complete', 'model_version': result.get('model_version', 'configured-model'), 'updated_at': utc_now()}
+    stored = {
+        **result,
+        'status': 'complete',
+        'human_verified': False,
+        'disclaimer': 'AI-assisted prediction for human review only. Not an official municipal decision.',
+        'model_version': result.get('model_version', 'configured-model'),
+        'updated_at': utc_now(),
+    }
     db().collection('complaints').document(complaint_id).update({'ai_analysis': stored})
     audit(user, 'complaint.ai_analysis_completed', 'complaint', complaint_id, {'model_version': stored['model_version']})
     return {'data': stored}

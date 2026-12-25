@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 Role = Literal['admin', 'team_leader', 'staff', 'citizen']
 District = Literal['Karachi Central', 'Karachi East', 'Karachi South', 'Karachi West', 'Korangi', 'Malir', 'Keamari']
-ComplaintStatus = Literal['submitted', 'under_review', 'more_information_required', 'approved', 'rejected', 'resolved', 'closed']
+ComplaintStatus = Literal['submitted', 'under_review', 'more_information_required', 'approved', 'in_progress', 'escalated', 'rejected', 'resolved', 'closed']
 TaskStatus = Literal['available', 'assigned', 'claimed', 'in_progress', 'verification_pending', 'rework_required', 'verified', 'closed']
 
 
@@ -91,6 +91,7 @@ class TaskCreate(ApiModel):
     area: str = Field(min_length=2, max_length=140)
     due_at: datetime | None = None
     priority: Literal['low', 'medium', 'high'] = 'medium'
+    assignee_uid: str | None = None
 
 
 class TaskAssign(ApiModel):
@@ -126,6 +127,48 @@ class SupportRequest(ApiModel):
 class ComplaintFeedback(ApiModel):
     rating: int = Field(ge=1, le=5)
     message: str = Field(default='', max_length=1500)
+
+
+class ComplaintEscalate(ApiModel):
+    reason: str = Field(min_length=5, max_length=1500)
+
+
+class DistrictCreate(ApiModel):
+    name: str = Field(min_length=2, max_length=100)
+    city: str = Field(min_length=2, max_length=100)
+
+
+class InvitationCreate(ApiModel):
+    email: EmailStr
+    role: Literal['team_leader', 'staff']
+    district: District
+    full_name: str = Field(default='', max_length=100)
+    note: str = Field(default='', max_length=500)
+
+
+class InvitationAccept(ApiModel):
+    token: str = Field(min_length=20, max_length=256)
+    name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=7, max_length=24)
+    area: str = Field(min_length=2, max_length=100)
+    address: str = Field(default='', max_length=240)
+
+
+class UserRoleUpdate(ApiModel):
+    role: Literal['team_leader', 'staff', 'citizen']
+    district: District | None = None
+    note: str = Field(default='', max_length=500)
+
+
+class ContactStatusUpdate(ApiModel):
+    status: Literal['new', 'reviewed', 'resolved']
+
+
+class SystemSettingsUpdate(ApiModel):
+    allow_citizen_registration: bool | None = None
+    ai_assistance_enabled: bool | None = None
+    invitation_expiry_days: int | None = Field(default=None, ge=1, le=30)
+    maintenance_notice: str | None = Field(default=None, max_length=500)
 
 
 class ApiEnvelope(ApiModel):

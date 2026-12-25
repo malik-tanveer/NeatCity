@@ -16,7 +16,9 @@ The API is available at `/`, `/docs`, `/health/live`, and `/api/v1/...` on the d
 | `APP_ENV` | `production` |
 | `APP_NAME` | `NeatCity API` |
 | `API_PREFIX` | `/api/v1` |
-| `FRONTEND_ORIGINS` | Exact deployed frontend origin, such as `https://your-site.vercel.app` (comma-separated if needed) |
+| `FRONTEND_ORIGINS` | Exact deployed frontend origin, such as `https://your-site.web.app` (comma-separated if needed) |
+| `FRONTEND_APP_URL` | Base frontend URL used in generated invitation links (e.g. `https://your-site.web.app`) |
+| `INVITATION_EXPIRY_DAYS` | Days before an issued Staff / Team Leader invitation expires (`7`) |
 | `FIREBASE_PROJECT_ID` | Firebase project ID |
 | `FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket name |
 | `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` | Base64-encoded Firebase Admin service-account JSON |

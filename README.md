@@ -15,7 +15,7 @@ Firestore and Storage client rules deny direct browser access. Protected reads a
 
 ## Public website
 
-The public routes include Home, About, Who We Are, What We Do, Mission & Vision, How It Works, Features, Our Team, Karachi Districts, Contact, Help, FAQs, Privacy, and Terms. The homepage also includes a lazily loaded Three.js illustrative city scene, clearly labeled as a concept rather than live map data. The footer uses Tailwind utilities in a compact responsive layout. The team page identifies Malik Tanveer and Sohail Ahmed as AI & Data Science learners with SMIT coursework under the Sir Anwar IT Training Program. Privacy and Terms are clearly marked as drafts requiring project-owner review.
+The public routes include Home, About, Who We Are, What We Do, Mission & Vision, How It Works, Features, Our Team, Karachi Districts, Contact, Help, FAQs, Privacy, and Terms. The homepage also includes a lazily loaded Three.js illustrative city scene, clearly labeled as a concept rather than live map data. The footer uses Tailwind utilities in a compact responsive layout. The team page identifies Malik Tanveer and Sohail Ahmed as AI & Data Science learners with SMIT coursework under the Sir Furqan Ifthikar  IT Training Program. Privacy and Terms are clearly marked as drafts requiring project-owner review.
 
 Contact submissions use React Hook Form and Zod in the browser and are validated again by FastAPI before storage in Firestore. The API currently applies a basic in-memory limit of five requests per client address per minute per backend process. It does not send email, and a multi-worker deployment should use a shared rate-limit store before relying on this limit across workers.
 

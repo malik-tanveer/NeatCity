@@ -58,9 +58,28 @@ def download_image(file_id: str, user: CurrentUser):
     allowed = user.uid == meta.get('owner_uid') or user.role == 'admin'
     if not allowed and user.role == 'team_leader' and meta.get('district') == user.district:
         allowed = True
-    if not allowed and user.role == 'staff' and meta.get('entity_type') == 'task':
-        task = get_or_404('tasks', meta.get('entity_id', ''), 'Task')
-        allowed = task.get('assignee_uid') == user.uid
+    if not allowed and user.role == 'staff':
+        entity_type = meta.get('entity_type')
+        entity_id = str(meta.get('entity_id') or '')
+        if entity_type == 'task' and entity_id:
+            task_snap = db().collection('tasks').document(entity_id).get()
+            if task_snap.exists:
+                allowed = (task_snap.to_dict() or {}).get('assignee_uid') == user.uid
+        elif entity_type == 'complaint' and entity_id:
+            # Allow staff to inspect the complaint photograph for a task assigned to them.
+            tasks = db().collection('tasks').where('complaint_id', '==', entity_id).where('assignee_uid', '==', user.uid).limit(1).get()
+            allowed = bool(list(tasks))
+    if not allowed and user.role == 'citizen' and meta.get('purpose') in {'before', 'after'} and meta.get('entity_type') == 'task':
+        # Allow citizens to view before/after resolution evidence for their own complaints.
+        task_id = str(meta.get('entity_id') or '')
+        if task_id:
+            task_snap = db().collection('tasks').document(task_id).get()
+            if task_snap.exists:
+                complaint_id = str((task_snap.to_dict() or {}).get('complaint_id') or '')
+                if complaint_id:
+                    c_snap = db().collection('complaints').document(complaint_id).get()
+                    if c_snap.exists:
+                        allowed = (c_snap.to_dict() or {}).get('reporter_uid') == user.uid
     if not allowed:
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'Image was not found.')
     data = bucket().blob(meta['storage_path']).download_as_bytes()
