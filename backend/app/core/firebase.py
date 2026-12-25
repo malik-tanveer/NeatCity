@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import firebase_admin
-from firebase_admin import auth, credentials, firestore, storage
+from firebase_admin import auth, credentials, firestore
 from fastapi import HTTPException, status
 
 from app.core.config import settings
@@ -27,8 +27,7 @@ def initialize_firebase() -> None:
     options: dict[str, Any] = {}
     if settings.firebase_project_id:
         options['projectId'] = settings.firebase_project_id
-    if settings.firebase_storage_bucket:
-        options['storageBucket'] = settings.firebase_storage_bucket
+    # Images are stored in Firestore documents — Firebase Storage / Blaze billing is not required.
 
     if settings.firebase_service_account_json_base64:
         raw = base64.b64decode(settings.firebase_service_account_json_base64)
@@ -67,8 +66,3 @@ def verify_id_token(token: str) -> dict[str, Any]:
 def db():
     app = require_firebase()
     return firestore.client(app=app)
-
-
-def bucket():
-    app = require_firebase()
-    return storage.bucket(app=app)

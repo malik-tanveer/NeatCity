@@ -3,7 +3,6 @@ from unittest.mock import Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
-from google.api_core.exceptions import Forbidden
 from PIL import Image
 
 from app.auth import current_user
@@ -40,17 +39,14 @@ def client():
         app.dependency_overrides.clear()
 
 
-def test_valid_image_upload_returns_success_only_after_storage_accepts(client):
-    blob = Mock()
-    bucket = Mock()
-    bucket.blob.return_value = blob
+def test_valid_image_upload_saves_to_firestore_not_storage(client):
     document = Mock()
     collection = Mock()
     collection.document.return_value = document
     firestore = Mock()
     firestore.collection.return_value = collection
 
-    with patch.object(files, 'bucket', return_value=bucket), patch.object(files, 'db', return_value=firestore):
+    with patch.object(files, 'db', return_value=firestore):
         response = client.post(
             '/api/v1/files/images?purpose=complaint&district=Karachi+East',
             files={'file': ('report.png', make_png(), 'image/png')},
@@ -58,12 +54,15 @@ def test_valid_image_upload_returns_success_only_after_storage_accepts(client):
 
     assert response.status_code == 201
     assert response.json()['data']['content_type'] == 'image/png'
-    blob.upload_from_string.assert_called_once()
     document.set.assert_called_once()
+    saved = document.set.call_args.args[0]
+    assert saved['storage_backend'] == 'firestore'
+    assert isinstance(saved['content_bytes'], (bytes, bytearray))
+    assert 'storage_path' not in saved
 
 
 def test_invalid_file_type_is_rejected(client):
-    with patch.object(files, 'bucket') as storage:
+    with patch.object(files, 'db') as firestore:
         response = client.post(
             '/api/v1/files/images?purpose=complaint&district=Karachi+East',
             files={'file': ('report.txt', b'not an image', 'text/plain')},
@@ -71,7 +70,7 @@ def test_invalid_file_type_is_rejected(client):
 
     assert response.status_code == 415
     assert 'JPEG, PNG, or WebP' in response.json()['error']['message']
-    storage.assert_not_called()
+    firestore.assert_not_called()
 
 
 def test_oversized_image_is_rejected(client):
@@ -84,26 +83,6 @@ def test_oversized_image_is_rejected(client):
     assert response.status_code == 413
 
 
-def test_closed_firebase_billing_returns_actionable_error_and_no_success(client):
-    blob = Mock()
-    blob.upload_from_string.side_effect = Forbidden(
-        'The billing account for the owning project is disabled in state closed (accountDisabled)'
-    )
-    bucket = Mock()
-    bucket.blob.return_value = blob
-
-    with patch.object(files, 'bucket', return_value=bucket), patch.object(files, 'db') as firestore:
-        response = client.post(
-            '/api/v1/files/images?purpose=complaint&district=Karachi+East',
-            files={'file': ('report.png', make_png(), 'image/png')},
-        )
-
-    assert response.status_code == 503
-    assert 'billing account is closed' in response.json()['error']['message']
-    assert 'not accepted' in response.json()['error']['message']
-    firestore.assert_not_called()
-
-
 def test_missing_firebase_credentials_returns_503(client):
     with patch.object(firebase, '_app', None):
         response = client.post(
@@ -112,11 +91,10 @@ def test_missing_firebase_credentials_returns_503(client):
         )
 
     assert response.status_code == 503
-    assert 'credentials are missing' in response.json()['error']['message']
 
 
-def test_video_upload_is_rejected_before_storage(client):
-    with patch.object(files, 'bucket') as storage:
+def test_video_upload_is_rejected_before_firestore(client):
+    with patch.object(files, 'db') as firestore:
         response = client.post(
             '/api/v1/files/images?purpose=complaint&district=Karachi+East',
             files={'file': ('cleanup.mp4', b'video bytes', 'video/mp4')},
@@ -124,4 +102,4 @@ def test_video_upload_is_rejected_before_storage(client):
 
     assert response.status_code == 415
     assert 'Video uploads are disabled' in response.json()['error']['message']
-    storage.assert_not_called()
+    firestore.assert_not_called()

@@ -46,7 +46,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-# Set Firebase project, storage bucket, and Admin credentials in .env.
+# Set Firebase project ID and Admin credentials in .env.
 uvicorn app.main:app --reload
 ```
 
@@ -56,10 +56,10 @@ API documentation is at `http://127.0.0.1:8000/docs`; liveness is `/health/live`
 
 1. Create a Firebase project and register a Web app. Copy its public web configuration to `frontend/.env`. These values identify the project; they do not grant Admin access.
 2. Enable Firebase Authentication â†’ Email/Password and configure Firebase's email verification template.
-3. Create the Firestore database and Firebase Storage bucket.
-4. Deploy `backend/firestore.rules` and `backend/storage.rules`. Both deny direct client access because the API uses Firebase Admin SDK.
+3. Create the Firestore database. Image uploads are stored in Firestore (Firebase Storage is not required).
+4. Deploy `backend/firestore.rules` (deny direct client access; the API uses Firebase Admin SDK).
 5. Create a Firebase service account for the backend. Store its JSON outside source control, then set `GOOGLE_APPLICATION_CREDENTIALS` to that file path. Hosted deployments can use workload identity or `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64`.
-6. Set `FIREBASE_PROJECT_ID` and `FIREBASE_STORAGE_BUCKET` in `backend/.env`.
+6. Set `FIREBASE_PROJECT_ID` in `backend/.env`.
 7. Create and verify the first administrator Firebase account. Set its immutable Firebase UID as `BOOTSTRAP_ADMIN_UID`. Never put this UID or Admin credentials in browser-controlled role fields.
 8. Add the frontend URL to Firebase Authentication's authorized domains and `FRONTEND_ORIGINS` in backend `.env`.
 

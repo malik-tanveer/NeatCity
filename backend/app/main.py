@@ -56,12 +56,15 @@ def root():
             'version': '1.1.0',
             'status': 'running',
             'docs': '/docs',
+            'health': '/health/',
             'health_live': '/health/live',
             'health_ready': '/health/ready',
         }
     }
 
 
+@app.get('/health', include_in_schema=False)
+@app.get('/health/', include_in_schema=False)
 @app.get('/health/live', tags=['Health'])
 def liveness():
     return {'data': {'status': 'alive'}}

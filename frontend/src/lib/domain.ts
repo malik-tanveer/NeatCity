@@ -256,10 +256,6 @@ export function extractApiError(error: unknown): string {
     };
   };
   const responseMessage = err?.response?.data?.error?.message || err?.response?.data?.detail || '';
-  const storageMessage = `${responseMessage} ${err?.message || ''}`.toLowerCase();
-  if (storageMessage.includes('accountdisabled') || (storageMessage.includes('billing account') && storageMessage.includes('closed'))) {
-    return 'Image upload is unavailable because the Firebase project billing account is closed. The image was not accepted. Ask the project owner to reactivate billing or configure a compatible image-storage provider.';
-  }
   const details = err?.response?.data?.error?.details;
   if (details?.length) {
     return details.map((d) => `${d.field || 'field'}: ${d.message || 'invalid'}`).join(' · ');

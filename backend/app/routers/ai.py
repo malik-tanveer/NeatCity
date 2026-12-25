@@ -8,7 +8,8 @@ from PIL import Image, UnidentifiedImageError
 
 from app.auth import CurrentUser, assert_district_access, audit
 from app.core.config import settings
-from app.core.firebase import bucket, db
+from app.core.firebase import db
+from app.routers.files import load_image_bytes
 from app.schemas import AssistantChatRequest
 from app.services import get_or_404, utc_now
 
@@ -191,7 +192,7 @@ async def analyze_complaint_image(complaint_id: str, user: CurrentUser):
     metadata = get_or_404('file_metadata', image_id, 'Complaint image')
     if metadata.get('owner_uid') != user.uid and user.role not in {'admin', 'team_leader'}:
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'Complaint image was not found.')
-    content = bucket().blob(metadata['storage_path']).download_as_bytes()
+    content = load_image_bytes(metadata)
     content_type = validate_image(content, metadata.get('content_type', ''))
     result = await call_detection(content, content_type, image_id)
     stored = {

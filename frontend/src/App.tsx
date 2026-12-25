@@ -199,6 +199,14 @@ export default function App() {
           }
         />
         <Route
+          path="/app/admin/complaints/new"
+          element={
+            <ProtectedRoleLayout allowedRole="admin" selectedDistrict={selectedDistrict} setSelectedDistrict={setSelectedDistrict}>
+              {(u) => <ComplaintFormPage user={u} onNotify={notify} />}
+            </ProtectedRoleLayout>
+          }
+        />
+        <Route
           path="/app/admin/complaints/:id"
           element={
             <ProtectedRoleLayout allowedRole="admin" selectedDistrict={selectedDistrict} setSelectedDistrict={setSelectedDistrict}>

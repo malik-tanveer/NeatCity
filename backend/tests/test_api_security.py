@@ -292,10 +292,8 @@ class NeatCityBackendTests(unittest.TestCase):
             patch("app.routers.complaints.db", return_value=self.store),
             patch("app.routers.tasks.db", return_value=self.store),
             patch("app.routers.files.db", return_value=self.store),
-            patch("app.routers.files.bucket", return_value=self.bucket),
             patch("app.routers.platform.db", return_value=self.store),
             patch("app.routers.ai.db", return_value=self.store),
-            patch("app.routers.ai.bucket", return_value=self.bucket),
             patch("app.routers.invitations.firestore.transactional", side_effect=fake_transactional),
             patch("app.routers.tasks.firestore.transactional", side_effect=fake_transactional),
             patch("app.routers.invitations.firebase_auth.get_user", side_effect=lambda u: self.fb_users[u]),
@@ -321,6 +319,8 @@ class NeatCityBackendTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.headers.get("x-content-type-options"), "nosniff")
         self.assertEqual(r.headers.get("x-frame-options"), "DENY")
+        self.assertEqual(self.client.get("/health/").status_code, 200)
+        self.assertEqual(self.client.get("/health/").json()["data"]["status"], "alive")
         self.assertEqual(self.client.get("/health/live").status_code, 200)
         self.assertEqual(self.client.get("/health/ready").status_code, 200)
         self.assertEqual(len(self.client.get("/api/v1/districts").json()["data"]), 7)

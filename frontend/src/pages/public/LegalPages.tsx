@@ -37,7 +37,7 @@ export function PrivacyPage() {
           />
           <PolicySection
             title="2. Location & Photographs"
-            body="Complaint locations may come from browser GPS (only after device permission), Google Places search, map clicks, or manual coordinates. Uploaded photos are stored via Firebase Storage and served through authenticated FastAPI endpoints — never directly from public browser rules. Avoid photographing faces, license plates, or private property details."
+            body="Complaint locations may come from browser GPS (only after device permission), Google Places search, map clicks, or manual coordinates. Uploaded photos are stored in Cloud Firestore and served through authenticated FastAPI endpoints — never directly from public browser rules. Avoid photographing faces, license plates, or private property details."
           />
           <PolicySection
             title="3. Public Map Anonymization"
@@ -45,7 +45,7 @@ export function PrivacyPage() {
           />
           <PolicySection
             title="4. Third-Party Services & AI Processing"
-            body="NeatCity uses Firebase Authentication, Cloud Firestore, and Firebase Storage. Google Maps/Places receives map requests when a Google Maps key is configured. Standalone waste scanning sends uploaded images in memory to the configured Gemini adapter without permanently storing them via the scanner tool."
+            body="NeatCity uses Firebase Authentication and Cloud Firestore (including image bytes for reports). Google Maps/Places receives map requests when a Google Maps key is configured. Standalone waste scanning sends uploaded images in memory to the configured Gemini adapter without permanently storing them via the scanner tool."
           />
           <PolicySection
             title="5. Access Control & Security"

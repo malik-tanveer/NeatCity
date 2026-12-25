@@ -211,9 +211,18 @@ export function Modal({
   );
 }
 
-export function EvidenceImage({ fileId, label }: { fileId?: string | null; label: string }) {
+export function EvidenceImage({
+  fileId,
+  label,
+  emptyLabel = 'No photograph attached',
+}: {
+  fileId?: string | null;
+  label: string;
+  emptyLabel?: string;
+}) {
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
+  const missing = !fileId;
 
   useEffect(() => {
     let active = true;
@@ -221,7 +230,6 @@ export function EvidenceImage({ fileId, label }: { fileId?: string | null; label
     setUrl('');
     setFailed(false);
     if (!fileId) {
-      setFailed(true);
       return;
     }
     api
@@ -247,10 +255,10 @@ export function EvidenceImage({ fileId, label }: { fileId?: string | null; label
       <div className="flex h-44 items-center justify-center">
         {url ? (
           <img src={url} alt={label} className="h-full w-full object-cover" />
-        ) : failed ? (
+        ) : missing || failed ? (
           <div className="flex flex-col items-center gap-1.5 text-xs text-slate-400">
             <ImageOff className="h-5 w-5" />
-            <span>Image unavailable</span>
+            <span>{missing ? emptyLabel : 'Image unavailable'}</span>
           </div>
         ) : (
           <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />

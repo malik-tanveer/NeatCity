@@ -9,13 +9,20 @@ router = APIRouter(prefix='/complaints', tags=['Complaints'])
 
 @router.post('', status_code=status.HTTP_201_CREATED)
 def create_complaint(payload: ComplaintCreate, user: CurrentUser):
-    if user.role != 'citizen':
-        raise HTTPException(status.HTTP_403_FORBIDDEN, 'Only citizen accounts can submit a community complaint.')
-    # The uploaded image path must have been issued by the secure image endpoint for this UID.
-    image = db().collection('file_metadata').document(payload.image_path).get()
-    meta = image.to_dict() or {}
-    if not image.exists or meta.get('owner_uid') != user.uid or meta.get('purpose') != 'complaint':
+    if user.role not in {'citizen', 'admin'}:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, 'Only citizen or admin accounts can submit a complaint.')
+
+    image_path = (payload.image_path or '').strip() or None
+    if user.role == 'citizen' and not image_path:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Upload a report photograph before submitting this complaint.')
+
+    if image_path:
+        # The uploaded image path must have been issued by the secure image endpoint for this UID.
+        image = db().collection('file_metadata').document(image_path).get()
+        meta = image.to_dict() or {}
+        if not image.exists or meta.get('owner_uid') != user.uid or meta.get('purpose') != 'complaint':
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Upload a report photograph before submitting this complaint.')
+
     candidates = db().collection('complaints').where('district', '==', payload.district).where('category', '==', payload.category).where('status', 'in', ['submitted', 'under_review', 'approved', 'in_progress']).limit(100).get()
     possible_duplicates = []
     for item in candidates:
@@ -27,28 +34,32 @@ def create_complaint(payload: ComplaintCreate, user: CurrentUser):
     ref = db().collection('complaints').document()
     now = utc_now()
     doc = payload.model_dump()
+    doc['image_path'] = image_path
     doc.update({
         'id': ref.id,
         'reporter_uid': user.uid,
         'reporter_name': user.name,
+        'reporter_role': user.role,
         'status': 'submitted',
         'escalated': False,
         'supporters': 0,
         'possible_duplicate_ids': [item['id'] for item in possible_duplicates],
         'created_at': now,
         'updated_at': now,
-        'history': [{'status': 'submitted', 'actor_uid': user.uid, 'at': now}],
+        'history': [{'status': 'submitted', 'actor_uid': user.uid, 'actor_role': user.role, 'at': now}],
     })
     ref.set(doc)
-    db().collection('file_metadata').document(payload.image_path).update({'entity_type': 'complaint', 'entity_id': ref.id, 'district': payload.district})
-    audit(user, 'complaint.submitted', 'complaint', ref.id, {'district': payload.district, 'possible_duplicates': len(possible_duplicates)})
+    if image_path:
+        db().collection('file_metadata').document(image_path).update({'entity_type': 'complaint', 'entity_id': ref.id, 'district': payload.district})
+    audit(user, 'complaint.submitted', 'complaint', ref.id, {'district': payload.district, 'possible_duplicates': len(possible_duplicates), 'has_image': bool(image_path)})
     # Notify authorized district leads and active admins.
     leads = db().collection('users').where('role', '==', 'team_leader').where('district', '==', payload.district).where('status', '==', 'active').limit(25).get()
     for lead in leads:
         write_notification(lead.id, 'New complaint received', f'{payload.title} · {payload.district}', 'complaint_submitted', ref.id)
-    admins = db().collection('users').where('role', '==', 'admin').where('status', '==', 'active').limit(10).get()
-    for adm in admins:
-        write_notification(adm.id, 'New complaint received', f'{payload.title} · {payload.district}', 'complaint_submitted', ref.id)
+    if user.role != 'admin':
+        admins = db().collection('users').where('role', '==', 'admin').where('status', '==', 'active').limit(10).get()
+        for adm in admins:
+            write_notification(adm.id, 'New complaint received', f'{payload.title} · {payload.district}', 'complaint_submitted', ref.id)
     return {'data': doc, 'possible_duplicates': possible_duplicates}
 
 

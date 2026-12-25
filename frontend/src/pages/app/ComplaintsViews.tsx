@@ -85,9 +85,9 @@ export function ComplaintsListPage({
               : 'Review incoming waste complaints across Karachi.'
         }
         action={
-          user.role === 'citizen' && (
+          (user.role === 'citizen' || user.role === 'admin') && (
             <Link to={`${base}/complaints/new`} className="nc-btn-primary">
-              <FilePlus2 className="h-4 w-4" /> New Complaint
+              <FilePlus2 className="h-4 w-4" /> {user.role === 'admin' ? 'Create Complaint' : 'New Complaint'}
             </Link>
           )
         }
@@ -189,6 +189,9 @@ export function ComplaintsListPage({
 export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify: (msg: string) => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const base = `/app/${ROLE_TO_SLUG[user.role]}`;
+  const isAdmin = user.role === 'admin';
+  const photoRequired = user.role === 'citizen';
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<string>(WASTE_CATEGORIES[0]);
@@ -215,9 +218,9 @@ export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify:
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  if (user.role !== 'citizen') {
+  if (user.role !== 'citizen' && user.role !== 'admin') {
     return (
-      <ErrorBanner message="Only Citizen accounts can submit community waste complaints." />
+      <ErrorBanner message="Only Citizen or Admin accounts can submit waste complaints." />
     );
   }
 
@@ -242,11 +245,15 @@ export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify:
     if (title.trim().length < 5) return setError('Title must be at least 5 characters.');
     if (description.trim().length < 10) return setError('Description must be at least 10 characters.');
     if (area.trim().length < 2) return setError('Enter a street, block, or landmark.');
-    if (!file) return setError('Upload a clear photograph of the waste issue.');
+    if (photoRequired && !file) return setError('Upload a clear photograph of the waste issue.');
 
     setSubmitting(true);
     try {
-      const uploaded = await apiService.uploadImage(file, 'complaint', district);
+      let imagePath: string | null = null;
+      if (file) {
+        const uploaded = await apiService.uploadImage(file, 'complaint', district);
+        imagePath = uploaded.id;
+      }
       const res = await apiService.createComplaint({
         title: title.trim(),
         description: description.trim(),
@@ -255,12 +262,12 @@ export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify:
         area: area.trim(),
         latitude: location.lat,
         longitude: location.lng,
-        image_path: uploaded.id,
+        image_path: imagePath,
         priority,
       });
       await qc.invalidateQueries({ queryKey: ['complaints'] });
-      onNotify('Complaint submitted successfully for review.');
-      navigate(`/app/citizen/complaints/${res.data.id}`);
+      onNotify(isAdmin ? 'Complaint created successfully.' : 'Complaint submitted successfully for review.');
+      navigate(`${base}/complaints/${res.data.id}`);
     } catch (err) {
       setError(extractApiError(err));
     } finally {
@@ -271,11 +278,15 @@ export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify:
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Citizen Reporting"
-        title="Report a Waste Issue"
-        description="Attach a photo and location so your district team can review, assign, and verify the clean-up."
+        eyebrow={isAdmin ? 'Admin Operations' : 'Citizen Reporting'}
+        title={isAdmin ? 'Create a Complaint' : 'Report a Waste Issue'}
+        description={
+          isAdmin
+            ? 'Create an operational complaint for a district. Photo proof is optional for admin submissions.'
+            : 'Attach a photo and location so your district team can review, assign, and verify the clean-up.'
+        }
         action={
-          <Link to="/app/citizen/complaints" className="nc-btn-outline">
+          <Link to={`${base}/complaints`} className="nc-btn-outline">
             <ArrowLeft className="h-4 w-4" /> Cancel
           </Link>
         }
@@ -347,15 +358,23 @@ export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify:
           </div>
 
           <div>
-            <label className="nc-label">Photograph (JPEG / PNG / WebP · max 4 MB) *</label>
+            <label className="nc-label">
+              Photograph (JPEG / PNG / WebP · max 4 MB){photoRequired ? ' *' : ' · Optional'}
+            </label>
             <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-center transition hover:border-emerald-500 hover:bg-emerald-50/30">
               {preview ? (
                 <img src={preview} alt="Selected waste preview" className="max-h-56 rounded-xl object-contain" />
               ) : (
                 <>
                   <Upload className="h-7 w-7 text-slate-400" />
-                  <span className="mt-2 text-sm font-semibold text-navy-900">Click to select a waste photo</span>
-                  <span className="mt-0.5 text-xs text-slate-500">Clear daylight photos help reviewers triage faster</span>
+                  <span className="mt-2 text-sm font-semibold text-navy-900">
+                    {photoRequired ? 'Click to select a waste photo' : 'Optional — attach a photo if available'}
+                  </span>
+                  <span className="mt-0.5 text-xs text-slate-500">
+                    {photoRequired
+                      ? 'Clear daylight photos help reviewers triage faster'
+                      : 'Admin can create complaints without photo proof'}
+                  </span>
                 </>
               )}
               <input
@@ -423,11 +442,11 @@ export function ComplaintFormPage({ user, onNotify }: { user: ApiUser; onNotify:
           <button type="submit" disabled={submitting} className="nc-btn-primary w-full py-3">
             {submitting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Uploading &amp; Submitting…
+                <Loader2 className="h-4 w-4 animate-spin" /> {file ? 'Uploading & Submitting…' : 'Submitting…'}
               </>
             ) : (
               <>
-                Submit Waste Complaint <ArrowRight className="h-4 w-4" />
+                {isAdmin ? 'Create Complaint' : 'Submit Waste Complaint'} <ArrowRight className="h-4 w-4" />
               </>
             )}
           </button>
@@ -616,7 +635,11 @@ export function ComplaintDetailPage({ user, onNotify }: { user: ApiUser; onNotif
         <div className="space-y-6">
           {/* Complaint Photo & Description */}
           <section className="nc-card space-y-4 p-6">
-            <EvidenceImage fileId={c.image_path} label="Submitted Waste Photograph" />
+            <EvidenceImage
+              fileId={c.image_path}
+              label="Submitted Waste Photograph"
+              emptyLabel="No photograph attached"
+            />
             <div>
               <h2 className="font-display text-base font-bold text-navy-900">Description</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{c.description}</p>

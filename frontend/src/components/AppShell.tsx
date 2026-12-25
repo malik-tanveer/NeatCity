@@ -56,6 +56,7 @@ function buildNav(role: ApiRole, unread: number, publicCode?: string): { section
         section: 'Operations',
         items: [
           { to: `${base}/complaints`, label: 'All Complaints', icon: <ClipboardList className="h-4 w-4" /> },
+          { to: `${base}/complaints/new`, label: 'Create Complaint', icon: <FilePlus2 className="h-4 w-4" /> },
           { to: `${base}/tasks`, label: 'Cleaning Tasks', icon: <CheckSquare className="h-4 w-4" /> },
           { to: `${base}/detection`, label: 'AI Waste Scanner', icon: <ScanSearch className="h-4 w-4" /> },
         ],
@@ -186,7 +187,7 @@ export function AppShell({
 
   const pageLabel = (() => {
     const p = location.pathname;
-    if (p.includes('/complaints/new')) return 'Report Issue';
+    if (p.includes('/complaints/new')) return user.role === 'admin' ? 'Create Complaint' : 'Report Issue';
     if (p.includes('/assistant')) return 'Personal Assistant';
     if (p.includes('/complaints/')) return 'Complaint Detail';
     if (p.includes('/complaints')) return user.role === 'citizen' ? 'My Complaints' : 'Complaints';

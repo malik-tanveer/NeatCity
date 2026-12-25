@@ -76,7 +76,8 @@ class ComplaintCreate(ApiModel):
     area: str = Field(min_length=2, max_length=140)
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
-    image_path: str = Field(min_length=5, max_length=500)
+    # Required for citizens; optional for admin-created operational complaints.
+    image_path: str | None = Field(default=None, max_length=500)
     priority: Literal['low', 'medium', 'high'] = 'medium'
 
 

@@ -12,6 +12,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((node) => {
+      node.setAttribute('content', theme === 'dark' ? '#0b1520' : '#f6f8f7');
+    });
     try { localStorage.setItem('neatcity-theme', theme); } catch { /* Theme still works for this session. */ }
   }, [theme]);
 

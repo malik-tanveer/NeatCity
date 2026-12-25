@@ -269,7 +269,7 @@ export const apiService = {
     area: string;
     latitude: number;
     longitude: number;
-    image_path: string;
+    image_path?: string | null;
     priority: 'low' | 'medium' | 'high';
   }) {
     return (await api.post<{ data: ApiComplaint; possible_duplicates?: unknown[] }>('/complaints', payload)).data;

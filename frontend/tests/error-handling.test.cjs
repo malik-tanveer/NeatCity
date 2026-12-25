@@ -16,18 +16,18 @@ const backendError = {
     status: 503,
     data: {
       error: {
-        message: 'Image upload is unavailable because this Firebase project billing account is closed. The image was not accepted.',
+        message: 'Firebase could not save this image in Firestore. The image was not accepted; check Firebase configuration and try again.',
         code: 'request_error',
       },
     },
   },
 };
 
-assert.match(extractApiError(backendError), /billing account is closed/i);
+assert.match(extractApiError(backendError), /Firestore/i);
 assert.match(extractApiError(backendError), /image was not accepted/i);
-assert.match(
-  extractApiError({ response: { status: 403, data: { detail: 'accountDisabled: billing account closed' } } }),
-  /configure a compatible image-storage provider/i,
+assert.equal(
+  extractApiError({ response: { status: 403, data: { detail: 'Only citizen or admin accounts can submit a complaint.' } } }),
+  'Only citizen or admin accounts can submit a complaint.',
 );
 assert.equal(validateImageUpload({ name: 'photo.png', type: 'image/png', size: 128 }), null);
 assert.match(validateImageUpload({ name: 'cleanup.mp4', type: 'video/mp4', size: 128 }), /video uploads are disabled/i);

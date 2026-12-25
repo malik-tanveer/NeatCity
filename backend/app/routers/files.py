@@ -1,7 +1,9 @@
+import base64
 import io
 import logging
 import uuid
 from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, UploadFile, status
 from fastapi.responses import Response
 from google.api_core.exceptions import GoogleAPIError
@@ -10,33 +12,71 @@ from PIL import Image, UnidentifiedImageError
 
 from app.auth import CurrentUser, assert_district_access, assert_staff_owns_task
 from app.core.config import settings
-from app.core.firebase import bucket, db
+from app.core.firebase import db
 from app.services import get_or_404, utc_now
 
 router = APIRouter(prefix='/files', tags=['Image files'])
 log = logging.getLogger(__name__)
 ALLOWED_FORMATS = {'JPEG': ('image/jpeg', '.jpg'), 'PNG': ('image/png', '.png'), 'WEBP': ('image/webp', '.webp')}
 VIDEO_EXTENSIONS = {'.3gp', '.avi', '.m4v', '.mkv', '.mov', '.mp4', '.mpeg', '.mpg', '.webm', '.wmv'}
+# Firestore document limit is 1 MiB. Keep headroom for metadata fields.
+MAX_FIRESTORE_IMAGE_BYTES = 850 * 1024
 
 
-def storage_error(exc: Exception) -> HTTPException:
-    """Return a safe, actionable response for failed Firebase Storage requests."""
-    message = str(exc).lower()
-    if 'accountdisabled' in message or ('billing account' in message and 'closed' in message):
-        detail = (
-            'Image upload is unavailable because this Firebase project billing account is closed. '
-            'The image was not accepted. Ask the project owner to reactivate billing or configure '
-            'a compatible image-storage provider.'
-        )
-    elif 'permission' in message or 'forbidden' in message or '403' in message:
-        detail = (
-            'Firebase Storage rejected this image upload. Check the project billing status and '
-            'service-account permissions. The image was not accepted.'
-        )
-    else:
-        detail = 'Firebase could not store or register this image. The image was not accepted; check Firebase configuration and try again.'
-    log.warning('Firebase image storage request failed: %s', type(exc).__name__)
-    return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail)
+def prepare_image_bytes(content: bytes, image_format: str) -> tuple[bytes, str, str]:
+    """Compress/resize so the image fits in a single Firestore document (no Storage)."""
+    if image_format in ALLOWED_FORMATS and len(content) <= MAX_FIRESTORE_IMAGE_BYTES:
+        mime, ext = ALLOWED_FORMATS[image_format]
+        return content, mime, ext
+
+    try:
+        image = Image.open(io.BytesIO(content))
+        image.load()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Upload a valid JPEG, PNG, or WebP image.') from exc
+
+    if image.mode not in {'RGB', 'L'}:
+        image = image.convert('RGB')
+
+    max_edge = 1600
+    width, height = image.size
+    longest = max(width, height)
+    if longest > max_edge:
+        scale = max_edge / float(longest)
+        image = image.resize((max(1, int(width * scale)), max(1, int(height * scale))), Image.Resampling.LANCZOS)
+
+    for quality in (85, 75, 65, 55, 45, 35):
+        buffer = io.BytesIO()
+        image.save(buffer, format='JPEG', quality=quality, optimize=True)
+        data = buffer.getvalue()
+        if len(data) <= MAX_FIRESTORE_IMAGE_BYTES:
+            return data, 'image/jpeg', '.jpg'
+
+    raise HTTPException(
+        status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        'Image is too large to store. Use a clearer, smaller photo under 4 MB.',
+    )
+
+
+def load_image_bytes(meta: dict) -> bytes:
+    """Read image bytes stored in Firestore (no Firebase Storage)."""
+    raw = meta.get('content_bytes')
+    if isinstance(raw, (bytes, bytearray)):
+        return bytes(raw)
+    if raw is not None and hasattr(raw, 'tobytes'):
+        return raw.tobytes()
+
+    encoded = meta.get('content_b64')
+    if encoded:
+        try:
+            return base64.b64decode(encoded)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, 'Stored image data is unreadable.') from exc
+
+    raise HTTPException(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        'This image is unavailable. Upload a new photo — images are stored in Firestore (Firebase Storage is not used).',
+    )
 
 
 @router.post('/images', status_code=status.HTTP_201_CREATED)
@@ -68,23 +108,41 @@ async def upload_image(file: UploadFile, user: CurrentUser, purpose: str = 'comp
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Upload a valid JPEG, PNG, or WebP image.') from exc
     if image_format not in ALLOWED_FORMATS:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Only JPEG, PNG, and WebP images are accepted.')
-    mime, ext = ALLOWED_FORMATS[image_format]
+
+    stored_bytes, mime, _ext = prepare_image_bytes(content, str(image_format))
     file_id = uuid.uuid4().hex
-    storage_path = f'neatcity/{user.uid}/{file_id}{ext}'
     try:
-        blob = bucket().blob(storage_path)
-        blob.upload_from_string(content, content_type=mime, checksum='auto')
-        db().collection('file_metadata').document(file_id).set({'owner_uid': user.uid, 'district': (task or {}).get('district') or district or user.district, 'storage_path': storage_path, 'content_type': mime, 'size_bytes': len(content), 'purpose': purpose, 'created_at': utc_now(), 'entity_type': 'task' if task else None, 'entity_id': task_id if task else None})
+        db().collection('file_metadata').document(file_id).set({
+            'owner_uid': user.uid,
+            'district': (task or {}).get('district') or district or user.district,
+            'content_type': mime,
+            'size_bytes': len(stored_bytes),
+            'purpose': purpose,
+            'storage_backend': 'firestore',
+            # Raw bytes fit under the 1 MiB Firestore document limit (no Storage / Blaze needed).
+            'content_bytes': stored_bytes,
+            'created_at': utc_now(),
+            'entity_type': 'task' if task else None,
+            'entity_id': task_id if task else None,
+        })
         if task:
             field = 'before_image_ids' if purpose == 'before' else 'after_image_ids'
             db().collection('tasks').document(task_id).update({field: list(task.get(field, [])) + [file_id], 'updated_at': utc_now()})
-    except HTTPException as exc:
-        if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Image upload is unavailable because Firebase Admin credentials are missing or not configured. The image was not accepted.') from exc
+    except HTTPException:
         raise
     except (GoogleAPIError, GoogleAuthError, ValueError) as exc:
-        raise storage_error(exc) from exc
-    return {'data': {'id': file_id, 'content_type': mime, 'size_bytes': len(content), 'purpose': purpose}}
+        message = str(exc).lower()
+        if 'exceeds the maximum allowed size' in message or 'document too large' in message:
+            raise HTTPException(
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                'Image is too large to store in Firestore. Use a smaller photo.',
+            ) from exc
+        log.warning('Firestore image save failed: %s', type(exc).__name__)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            'Firebase could not save this image in Firestore. The image was not accepted; check Firebase configuration and try again.',
+        ) from exc
+    return {'data': {'id': file_id, 'content_type': mime, 'size_bytes': len(stored_bytes), 'purpose': purpose}}
 
 
 @router.get('/images/{file_id}')
@@ -101,9 +159,9 @@ def download_image(file_id: str, user: CurrentUser):
             if task_snap.exists:
                 allowed = (task_snap.to_dict() or {}).get('assignee_uid') == user.uid
         elif entity_type == 'complaint' and entity_id:
-            # Allow staff to inspect the complaint photograph for a task assigned to them.
-            tasks = db().collection('tasks').where('complaint_id', '==', entity_id).where('assignee_uid', '==', user.uid).limit(1).get()
-            allowed = bool(list(tasks))
+            # Single-field query avoids a composite index; filter assignee in memory.
+            tasks = db().collection('tasks').where('complaint_id', '==', entity_id).limit(10).get()
+            allowed = any((snap.to_dict() or {}).get('assignee_uid') == user.uid for snap in tasks)
     if not allowed and user.role == 'citizen' and meta.get('purpose') in {'before', 'after'} and meta.get('entity_type') == 'task':
         # Allow citizens to view before/after resolution evidence for their own complaints.
         task_id = str(meta.get('entity_id') or '')
@@ -117,13 +175,17 @@ def download_image(file_id: str, user: CurrentUser):
                         allowed = (c_snap.to_dict() or {}).get('reporter_uid') == user.uid
     if not allowed:
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'Image was not found.')
+
     try:
-        data = bucket().blob(meta['storage_path']).download_as_bytes()
-    except HTTPException as exc:
-        if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Image download is unavailable because Firebase Admin credentials are missing or not configured.') from exc
+        data = load_image_bytes(meta)
+    except HTTPException:
         raise
-    except (GoogleAPIError, GoogleAuthError, ValueError) as exc:
-        log.warning('Firebase image download failed: %s', type(exc).__name__)
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Firebase Storage is unavailable; this image cannot be loaded right now.') from exc
-    return Response(data, media_type=meta.get('content_type', 'application/octet-stream'), headers={'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff'})
+    except Exception as exc:
+        log.warning('Firestore image read failed: %s', type(exc).__name__)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Image could not be loaded from Firestore right now.') from exc
+
+    return Response(
+        data,
+        media_type=meta.get('content_type', 'application/octet-stream'),
+        headers={'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff'},
+    )

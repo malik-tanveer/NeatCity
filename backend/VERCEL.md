@@ -20,7 +20,6 @@ The API is available at `/`, `/docs`, `/health/live`, and `/api/v1/...` on the d
 | `FRONTEND_APP_URL` | Base frontend URL used in generated invitation links (e.g. `https://your-site.web.app`) |
 | `INVITATION_EXPIRY_DAYS` | Days before an issued Staff / Team Leader invitation expires (`7`) |
 | `FIREBASE_PROJECT_ID` | Firebase project ID |
-| `FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket name |
 | `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` | Base64-encoded Firebase Admin service-account JSON |
 | `BOOTSTRAP_ADMIN_UID` | UID of the first administrator account |
 | `MAX_UPLOAD_BYTES` | `4194304` (4 MiB, below Vercel's default 4.5 MB function request limit) |
@@ -44,7 +43,7 @@ The image detection adapter must be deployed separately to a publicly reachable 
 - Open `/health/ready` and expect a ready response. A 503 means the Firebase Admin credentials or project settings need attention.
 - Open `/docs` to inspect the API routes.
 - Add the Vercel frontend domain to Firebase Authentication's authorized domains.
-- Confirm Firestore and Storage are enabled and that the service account has the required permissions.
+- Confirm Firestore is enabled and that the service account has the required permissions. Image uploads are stored in Firestore documents (Firebase Storage / Blaze is not required).
 - Set `FRONTEND_ORIGINS` to the exact frontend URL so browser requests pass CORS.
 
 The function timeout is configured for 60 seconds to allow the image-analysis request time. The effective maximum still depends on the Vercel plan and function settings.
